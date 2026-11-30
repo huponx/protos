@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package workspace.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/workspace/v1;workspacev1";
+// Every permission of the workspace service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "workspace:workspace:read"
+      description: "See the workspaces the user belongs to, their members and invitations"
+    },
+    {
+      name: "workspace:workspace:write"
+      description: "Create workspaces, invite and manage members, accept invitations"
+    }
+  ]
+};

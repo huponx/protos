@@ -1,0 +1,282 @@
+syntax = "proto3";
+
+package workspace.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/workspace/v1;workspacev1";
+
+// WorkspaceService owns workspaces (personal and family), their members and invitations. It knows nothing about
+// the apps that use a workspace (finance, bill, ...): they keep their own rows with a workspace_id and ask
+// GetMembership who may enter. The user is the subject of the token, never a field of a request.
+service WorkspaceService {
+  // ListWorkspaces lists the workspaces of the caller. The personal workspace is created here on the first call
+  // (once per user, also under concurrent calls). Permission: workspace:workspace:read.
+  rpc ListWorkspaces(ListWorkspacesRequest) returns (ListWorkspacesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:read"]
+    };
+  }
+  // GetMembership tells the role of the caller in one workspace. NOT_FOUND when the caller is not a member (the
+  // same answer as for an unknown id). Permission: workspace:workspace:read.
+  rpc GetMembership(GetMembershipRequest) returns (GetMembershipResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:read"]
+    };
+  }
+  // CreateWorkspace creates a family workspace; the caller becomes its owner. FAILED_PRECONDITION
+  // (MAX_WORKSPACES_REACHED) when the caller is in too many. Permission: workspace:workspace:write.
+  rpc CreateWorkspace(CreateWorkspaceRequest) returns (CreateWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // UpdateWorkspace renames a workspace (owner or admin). Permission: workspace:workspace:write.
+  rpc UpdateWorkspace(UpdateWorkspaceRequest) returns (UpdateWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // DeleteWorkspace deletes a family workspace and, by cascade, the rows every app keeps in it (owner only; the
+  // personal workspace cannot be deleted). Permission: workspace:workspace:write.
+  rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (DeleteWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+
+  // ListMembers lists the members of a workspace of the caller. Permission: workspace:workspace:read.
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:read"]
+    };
+  }
+  // UpdateMemberRole changes a member between admin and member (owner only). Permission: workspace:workspace:write.
+  rpc UpdateMemberRole(UpdateMemberRoleRequest) returns (UpdateMemberRoleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // TransferOwnership makes another member the owner; the caller becomes an admin (owner only).
+  // Permission: workspace:workspace:write.
+  rpc TransferOwnership(TransferOwnershipRequest) returns (TransferOwnershipResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // RemoveMember removes a member (the owner removes anyone else, an admin removes members). Permission:
+  // workspace:workspace:write.
+  rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // LeaveWorkspace removes the caller from a family workspace. The owner must transfer ownership first. A workspace
+  // whose last member left is deleted. Permission: workspace:workspace:write.
+  rpc LeaveWorkspace(LeaveWorkspaceRequest) returns (LeaveWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+
+  // CreateInvite creates an invitation of a family workspace (owner or admin; only the owner invites an admin).
+  // Without an email it returns a link, shown once. With an email the link is also sent by email, and only a
+  // verified account with that email can accept it. Permission: workspace:workspace:write.
+  rpc CreateInvite(CreateInviteRequest) returns (CreateInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // ListInvites lists the invitations of a workspace (owner or admin). Permission: workspace:workspace:read.
+  rpc ListInvites(ListInvitesRequest) returns (ListInvitesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:read"]
+    };
+  }
+  // RevokeInvite revokes a pending invitation. Permission: workspace:workspace:write.
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // ResendInvite sends the email of a pending invitation again with a new link (the old one stops working).
+  // Permission: workspace:workspace:write.
+  rpc ResendInvite(ResendInviteRequest) returns (ResendInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+  // AcceptInvite joins the workspace of an invitation. An invitation with an email is accepted only by a verified
+  // account with that email; every other case answers NOT_FOUND like an unknown or expired token. Accepting while
+  // already a member answers OK. Permission: workspace:workspace:write.
+  rpc AcceptInvite(AcceptInviteRequest) returns (AcceptInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+}
+
+enum WorkspaceKind {
+  WORKSPACE_KIND_UNSPECIFIED = 0;
+  WORKSPACE_KIND_PERSONAL = 1;
+  WORKSPACE_KIND_FAMILY = 2;
+}
+
+enum WorkspaceRole {
+  WORKSPACE_ROLE_UNSPECIFIED = 0;
+  WORKSPACE_ROLE_OWNER = 1;
+  WORKSPACE_ROLE_ADMIN = 2;
+  WORKSPACE_ROLE_MEMBER = 3;
+}
+
+enum InviteStatus {
+  INVITE_STATUS_UNSPECIFIED = 0;
+  INVITE_STATUS_PENDING = 1;
+  INVITE_STATUS_ACCEPTED = 2;
+  INVITE_STATUS_REVOKED = 3;
+  INVITE_STATUS_EXPIRED = 4;
+}
+
+message Workspace {
+  string id = 10;
+  WorkspaceKind kind = 20;
+  // The name of a family. Empty for the personal workspace (the UI names it in the language of the user).
+  string name = 30;
+  // The role of the caller in it.
+  WorkspaceRole role = 40;
+  int32 member_count = 50;
+  google.protobuf.Timestamp created_at = 60;
+}
+
+message Member {
+  string user_id = 10;
+  string email = 20;
+  string display_name = 30;
+  WorkspaceRole role = 40;
+  google.protobuf.Timestamp joined_at = 50;
+}
+
+message Invite {
+  string id = 10;
+  WorkspaceRole role = 20;
+  // Empty for a link-only invitation.
+  string email = 30;
+  InviteStatus status = 40;
+  string created_by = 50;
+  google.protobuf.Timestamp created_at = 60;
+  google.protobuf.Timestamp expires_at = 70;
+  // The user who accepted it, when accepted.
+  string accepted_by = 80;
+}
+
+message ListWorkspacesRequest {}
+message ListWorkspacesResponse {
+  repeated Workspace workspaces = 10;
+}
+
+message GetMembershipRequest {
+  string workspace_id = 10;
+}
+message GetMembershipResponse {
+  WorkspaceRole role = 10;
+  WorkspaceKind kind = 20;
+}
+
+message CreateWorkspaceRequest {
+  // Required, at most 100 characters.
+  string name = 10;
+}
+message CreateWorkspaceResponse {
+  Workspace workspace = 10;
+}
+
+message UpdateWorkspaceRequest {
+  string workspace_id = 10;
+  string name = 20;
+}
+message UpdateWorkspaceResponse {
+  Workspace workspace = 10;
+}
+
+message DeleteWorkspaceRequest {
+  string workspace_id = 10;
+}
+message DeleteWorkspaceResponse {}
+
+message ListMembersRequest {
+  string workspace_id = 10;
+}
+message ListMembersResponse {
+  repeated Member members = 10;
+}
+
+message UpdateMemberRoleRequest {
+  string workspace_id = 10;
+  string user_id = 20;
+  // admin or member.
+  WorkspaceRole role = 30;
+}
+message UpdateMemberRoleResponse {
+  Member member = 10;
+}
+
+message TransferOwnershipRequest {
+  string workspace_id = 10;
+  string user_id = 20;
+}
+message TransferOwnershipResponse {}
+
+message RemoveMemberRequest {
+  string workspace_id = 10;
+  string user_id = 20;
+}
+message RemoveMemberResponse {}
+
+message LeaveWorkspaceRequest {
+  string workspace_id = 10;
+}
+message LeaveWorkspaceResponse {}
+
+message CreateInviteRequest {
+  string workspace_id = 10;
+  // admin or member.
+  WorkspaceRole role = 20;
+  // Optional. With an email, the invitation is sent to it and bound to it.
+  string email = 30;
+}
+message CreateInviteResponse {
+  Invite invite = 10;
+  // The link to share, shown only now; the service keeps its hash.
+  string link = 20;
+}
+
+message ListInvitesRequest {
+  string workspace_id = 10;
+}
+message ListInvitesResponse {
+  repeated Invite invites = 10;
+}
+
+message RevokeInviteRequest {
+  string workspace_id = 10;
+  string invite_id = 20;
+}
+message RevokeInviteResponse {}
+
+message ResendInviteRequest {
+  string workspace_id = 10;
+  string invite_id = 20;
+}
+message ResendInviteResponse {
+  Invite invite = 10;
+  string link = 20;
+}
+
+message AcceptInviteRequest {
+  // The token of the link.
+  string token = 10;
+}
+message AcceptInviteResponse {
+  Workspace workspace = 10;
+}
