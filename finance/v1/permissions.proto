@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package finance.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/finance/v1;financev1";
+// Every permission of the finance service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "finance:ledger:read"
+      description: "See accounts, transactions, budgets, debts and reports of the workspaces the user belongs to"
+    },
+    {
+      name: "finance:ledger:write"
+      description: "Record transactions, transfers and debts, manage accounts, categories and budgets"
+    },
+    {
+      name: "finance:settings:write"
+      description: "Change the settings of a finance workspace (currency)"
+    }
+  ]
+};

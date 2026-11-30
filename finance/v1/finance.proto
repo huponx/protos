@@ -1,0 +1,1762 @@
+syntax = "proto3";
+
+package finance.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/finance/v1;financev1";
+
+// FinanceService keeps the money of a workspace (personal or family): accounts, categories, transactions,
+// transfers, budgets, debts and the reports on them. Every request names a workspace_id; the service checks the
+// membership with the workspace service and then the access of the caller to each account. Amounts are int64 minor
+// units of the currency of their account (the gateway sends int64 as a string); amounts of different currencies are
+// never added. Balances are never stored: they come from immutable ledger entries.
+//
+// Safety contract of the writes: every create carries a required idempotency_key (a UUID); every update carries a
+// required expected_version (ABORTED when stale); void, delete, archive and restore are idempotent by state; undo is
+// accepted only inside the server-side grace period.
+service FinanceService {
+  // ListAccounts lists the accounts the caller can access, balances computed from the ledger. Permission: finance:ledger:read.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetAccount returns one account with its balance, opening balance and what the caller may do on it. Permission: finance:ledger:read.
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetAccountSummary returns the income, expense, net, transfers and adjustments of an account in a month (transfers are never income or expense). Permission: finance:ledger:read.
+  rpc GetAccountSummary(GetAccountSummaryRequest) returns (GetAccountSummaryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListAccountEntries lists the ledger history of one account, newest first. Permission: finance:ledger:read.
+  rpc ListAccountEntries(ListAccountEntriesRequest) returns (ListAccountEntriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListAccountAccess lists who may use a private or restricted account (its owner and managers only). Permission: finance:ledger:read.
+  rpc ListAccountAccess(ListAccountAccessRequest) returns (ListAccountAccessResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListCategories lists the categories, archived ones on request. Permission: finance:ledger:read.
+  rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListTransactions lists transactions of the accounts the caller can access, filtered, newest first. Permission: finance:ledger:read.
+  rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetTransaction returns one transaction with its splits. Permission: finance:ledger:read.
+  rpc GetTransaction(GetTransactionRequest) returns (GetTransactionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListRefunds lists the refunds of one purchase. Permission: finance:ledger:read.
+  rpc ListRefunds(ListRefundsRequest) returns (ListRefundsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListBudgets returns the budgets in force in a month (effective-dated rules) with spent and remaining. Permission: finance:ledger:read.
+  rpc ListBudgets(ListBudgetsRequest) returns (ListBudgetsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListBudgetHistory lists every budget rule of the workspace or of a category with its period. Permission: finance:ledger:read.
+  rpc ListBudgetHistory(ListBudgetHistoryRequest) returns (ListBudgetHistoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListDebts lists the debts the caller can access. Permission: finance:ledger:read.
+  rpc ListDebts(ListDebtsRequest) returns (ListDebtsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetDebt returns one debt with outstanding, paid, interest and fee totals. Permission: finance:ledger:read.
+  rpc GetDebt(GetDebtRequest) returns (GetDebtResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListDebtPayments lists the payments of a debt. Permission: finance:ledger:read.
+  rpc ListDebtPayments(ListDebtPaymentsRequest) returns (ListDebtPaymentsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetQuickAdd returns what the quick add needs: categories and accounts in the order of the caller's own usage. Permission: finance:ledger:read.
+  rpc GetQuickAdd(GetQuickAddRequest) returns (GetQuickAddResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetDashboard returns the balances, income, expense, budget usage and (family) the family block of a month. Permission: finance:ledger:read.
+  rpc GetDashboard(GetDashboardRequest) returns (GetDashboardResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetReport returns the analysis, cash flow and trends of a range. Permission: finance:ledger:read.
+  rpc GetReport(GetReportRequest) returns (GetReportResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListSavingsGoals lists the savings goals the caller can see, with progress, pace and whether they are underfunded. Permission: finance:ledger:read.
+  rpc ListSavingsGoals(ListSavingsGoalsRequest) returns (ListSavingsGoalsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetSavingsGoal returns one goal with its allocations per account. Permission: finance:ledger:read.
+  rpc GetSavingsGoal(GetSavingsGoalRequest) returns (GetSavingsGoalResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListSavingsEntries lists the contributions and withdrawals of a goal or an account, newest first. Permission: finance:ledger:read.
+  rpc ListSavingsEntries(ListSavingsEntriesRequest) returns (ListSavingsEntriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetSavingsReport returns the savings analytics of a range: totals, net contribution per month, goals per pace, savings rate. Permission: finance:ledger:read.
+  rpc GetSavingsReport(GetSavingsReportRequest) returns (GetSavingsReportResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // StreamEvents is the realtime channel of a workspace: the first message is `ready`, then one message per change
+  // made by any device or member (`entity` says what changed, a hint only: no data travels, the client reads again
+  // through the normal calls) and a heartbeat every 25 seconds. The client reconnects when the stream ends and reads
+  // again after `ready`, since messages are not kept while it is disconnected. Permission: finance:ledger:read.
+  rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetSettings returns the settings of the workspace. Permission: finance:ledger:read.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // CreateAccount creates an account; the opening balance is posted to the ledger. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateAccount changes the name or limit of an account (never the opening balance). Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateAccount(UpdateAccountRequest) returns (UpdateAccountResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // AdjustAccountBalance posts an adjustment so the balance equals the real balance, with a required reason. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc AdjustAccountBalance(AdjustAccountBalanceRequest) returns (AdjustAccountBalanceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SetAccountAccess sets the visibility, include-in-overview and grants of an account. Permission: finance:ledger:write.
+  rpc SetAccountAccess(SetAccountAccessRequest) returns (SetAccountAccessResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ArchiveAccount archives an account with a zero balance (idempotent by state). Permission: finance:ledger:write.
+  rpc ArchiveAccount(ArchiveAccountRequest) returns (ArchiveAccountResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RestoreAccount restores an archived account (idempotent by state). Permission: finance:ledger:write.
+  rpc RestoreAccount(RestoreAccountRequest) returns (RestoreAccountResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // DeleteAccount deletes an account that never had an entry. Permission: finance:ledger:write.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CreateCategory creates a category. Permission: finance:ledger:write.
+  rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateCategory changes the name, icon or colour of a category. Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateCategory(UpdateCategoryRequest) returns (UpdateCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ArchiveCategory archives a category and ends its budget rule from the current month (idempotent by state). Permission: finance:ledger:write.
+  rpc ArchiveCategory(ArchiveCategoryRequest) returns (ArchiveCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RestoreCategory restores an archived category (idempotent by state). Permission: finance:ledger:write.
+  rpc RestoreCategory(RestoreCategoryRequest) returns (RestoreCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // DeleteCategory deletes a category that was never used. Permission: finance:ledger:write.
+  rpc DeleteCategory(DeleteCategoryRequest) returns (DeleteCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ReassignCategory merges the splits of a category into another of the same kind. Permission: finance:ledger:write.
+  rpc ReassignCategory(ReassignCategoryRequest) returns (ReassignCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // PreviewAccountMove reads what moving accounts to another workspace would do: the group that moves together, the
+  // blockers, the counts and the category plan. Writes nothing. Permission: finance:ledger:write.
+  rpc PreviewAccountMove(PreviewAccountMoveRequest) returns (PreviewAccountMoveResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // MoveAccounts moves accounts, with their whole history and the accounts linked to them, to another workspace of the
+  // caller. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc MoveAccounts(MoveAccountsRequest) returns (MoveAccountsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CreateTransaction records an income or expense with splits. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateTransaction(CreateTransactionRequest) returns (CreateTransactionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateTransaction changes a transaction; a money-affecting change posts reversals and new entries. Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateTransaction(UpdateTransactionRequest) returns (UpdateTransactionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // DeleteTransaction voids a transaction (idempotent by state). Permission: finance:ledger:write.
+  rpc DeleteTransaction(DeleteTransactionRequest) returns (DeleteTransactionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoDeleteTransaction reposts a voided transaction within the undo grace period. Permission: finance:ledger:write.
+  rpc UndoDeleteTransaction(UndoDeleteTransactionRequest) returns (UndoDeleteTransactionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CompleteTransaction posts a planned transaction (idempotent by state). Needs idempotency_key and expected_version. Permission: finance:ledger:write.
+  rpc CompleteTransaction(CompleteTransactionRequest) returns (CompleteTransactionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CreateRefund records a refund linked to an expense. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateRefund(CreateRefundRequest) returns (CreateRefundResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CreateTransfer moves money between two accounts, with an optional fee. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateTransfer(CreateTransferRequest) returns (CreateTransferResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateTransfer changes a transfer. Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateTransfer(UpdateTransferRequest) returns (UpdateTransferResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // DeleteTransfer voids a transfer (idempotent by state). Permission: finance:ledger:write.
+  rpc DeleteTransfer(DeleteTransferRequest) returns (DeleteTransferResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoDeleteTransfer reposts a voided transfer within the undo grace period. Permission: finance:ledger:write.
+  rpc UndoDeleteTransfer(UndoDeleteTransferRequest) returns (UndoDeleteTransferResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SetWorkspaceBudget sets the workspace budget from a month on (a new effective-dated rule). Permission: finance:ledger:write.
+  rpc SetWorkspaceBudget(SetWorkspaceBudgetRequest) returns (SetWorkspaceBudgetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SetCategoryBudget sets a category budget from a month on (a new effective-dated rule). Permission: finance:ledger:write.
+  rpc SetCategoryBudget(SetCategoryBudgetRequest) returns (SetCategoryBudgetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ClearBudget ends a budget rule from a month on. Permission: finance:ledger:write.
+  rpc ClearBudget(ClearBudgetRequest) returns (ClearBudgetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CreateDebt opens a lend or borrow debt and posts its ledger entry. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateDebt(CreateDebtRequest) returns (CreateDebtResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateDebt changes the counterparty, due date or note. Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateDebt(UpdateDebtRequest) returns (UpdateDebtResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // VoidDebt voids a debt without payments (idempotent by state). Permission: finance:ledger:write.
+  rpc VoidDebt(VoidDebtRequest) returns (VoidDebtResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoVoidDebt reopens a voided debt within the undo grace period. Permission: finance:ledger:write.
+  rpc UndoVoidDebt(UndoVoidDebtRequest) returns (UndoVoidDebtResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RecordDebtPayment records a payment (principal + interest + fee). Needs idempotency_key. Permission: finance:ledger:write.
+  rpc RecordDebtPayment(RecordDebtPaymentRequest) returns (RecordDebtPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // VoidDebtPayment voids a payment (idempotent by state). Permission: finance:ledger:write.
+  rpc VoidDebtPayment(VoidDebtPaymentRequest) returns (VoidDebtPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoVoidDebtPayment reposts a voided payment within the undo grace period. Permission: finance:ledger:write.
+  rpc UndoVoidDebtPayment(UndoVoidDebtPaymentRequest) returns (UndoVoidDebtPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // AdjustDebt adjusts the outstanding principal with a required reason, no cash movement. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc AdjustDebt(AdjustDebtRequest) returns (AdjustDebtResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CreateSavingsGoal creates a savings goal. A goal is not an account: it holds allocations of money that sits in real accounts. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateSavingsGoal(CreateSavingsGoalRequest) returns (CreateSavingsGoalResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateSavingsGoal changes the name, note, target, target date, monthly amount or reminder day. Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateSavingsGoal(UpdateSavingsGoalRequest) returns (UpdateSavingsGoalResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SetSavingsGoalAccess sets the visibility and the grants of a goal. Needs expected_version. Permission: finance:ledger:write.
+  rpc SetSavingsGoalAccess(SetSavingsGoalAccessRequest) returns (SetSavingsGoalAccessResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ArchiveSavingsGoal archives a goal without allocation (idempotent by state). Permission: finance:ledger:write.
+  rpc ArchiveSavingsGoal(ArchiveSavingsGoalRequest) returns (ArchiveSavingsGoalResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RestoreSavingsGoal restores an archived goal (idempotent by state). Permission: finance:ledger:write.
+  rpc RestoreSavingsGoal(RestoreSavingsGoalRequest) returns (RestoreSavingsGoalResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // AddSavingsContribution allocates money of an account to a goal; it moves no money and posts no ledger entry. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc AddSavingsContribution(AddSavingsContributionRequest) returns (AddSavingsContributionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // WithdrawSavings releases money allocated on an account back to it; it moves no money. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc WithdrawSavings(WithdrawSavingsRequest) returns (WithdrawSavingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateSettings changes the settings of the workspace. Permission: finance:settings:write.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:settings:write"]
+    };
+  }
+}
+
+enum AccountType {
+  ACCOUNT_TYPE_UNSPECIFIED = 0;
+  ACCOUNT_TYPE_CASH = 1;
+  ACCOUNT_TYPE_BANK = 2;
+  ACCOUNT_TYPE_EWALLET = 3;
+  ACCOUNT_TYPE_SAVINGS = 4;
+  ACCOUNT_TYPE_OTHER = 5;
+  // A liability: the balance is the amount owed.
+  ACCOUNT_TYPE_CREDIT_CARD = 6;
+}
+
+enum AccountVisibility {
+  ACCOUNT_VISIBILITY_UNSPECIFIED = 0;
+  ACCOUNT_VISIBILITY_SHARED = 1;
+  // The default: only its owner and the members granted.
+  ACCOUNT_VISIBILITY_PRIVATE = 2;
+  ACCOUNT_VISIBILITY_RESTRICTED = 3;
+}
+
+enum AccessLevel {
+  ACCESS_LEVEL_UNSPECIFIED = 0;
+  ACCESS_LEVEL_VIEW = 1;
+  ACCESS_LEVEL_WRITE = 2;
+}
+
+enum CategoryKind {
+  CATEGORY_KIND_UNSPECIFIED = 0;
+  CATEGORY_KIND_INCOME = 1;
+  CATEGORY_KIND_EXPENSE = 2;
+}
+
+enum TransactionType {
+  TRANSACTION_TYPE_UNSPECIFIED = 0;
+  TRANSACTION_TYPE_INCOME = 1;
+  TRANSACTION_TYPE_EXPENSE = 2;
+  TRANSACTION_TYPE_TRANSFER = 3;
+  TRANSACTION_TYPE_REFUND = 4;
+}
+
+// A planned transaction is dated in the future: it is stored and listed but has no ledger entries, so it changes no
+// balance, flow or budget until it is completed (CompleteTransaction). Everything else is posted.
+enum TransactionStatus {
+  TRANSACTION_STATUS_UNSPECIFIED = 0;
+  TRANSACTION_STATUS_POSTED = 1;
+  TRANSACTION_STATUS_PLANNED = 2;
+}
+
+enum EntryType {
+  ENTRY_TYPE_UNSPECIFIED = 0;
+  ENTRY_TYPE_OPENING_BALANCE = 1;
+  ENTRY_TYPE_INCOME = 2;
+  ENTRY_TYPE_EXPENSE = 3;
+  ENTRY_TYPE_REFUND = 4;
+  ENTRY_TYPE_TRANSFER_OUT = 5;
+  ENTRY_TYPE_TRANSFER_IN = 6;
+  ENTRY_TYPE_ADJUSTMENT = 7;
+  ENTRY_TYPE_LEND = 8;
+  ENTRY_TYPE_BORROW = 9;
+  ENTRY_TYPE_DEBT_REPAYMENT = 10;
+}
+
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;
+  DIRECTION_CREDIT = 1;
+  DIRECTION_DEBIT = 2;
+}
+
+enum DebtKind {
+  DEBT_KIND_UNSPECIFIED = 0;
+  // I lent money: a receivable.
+  DEBT_KIND_LEND = 1;
+  // I borrowed money: a payable.
+  DEBT_KIND_BORROW = 2;
+}
+
+enum DebtStatus {
+  DEBT_STATUS_UNSPECIFIED = 0;
+  DEBT_STATUS_OPEN = 1;
+  DEBT_STATUS_OVERDUE = 2;
+  DEBT_STATUS_SETTLED = 3;
+  DEBT_STATUS_VOIDED = 4;
+}
+
+enum ReportScope {
+  REPORT_SCOPE_UNSPECIFIED = 0;
+  // The family overview scope: shared accounts and the private ones opted in.
+  REPORT_SCOPE_FAMILY = 1;
+  // Only the accounts the caller can access.
+  REPORT_SCOPE_MINE = 2;
+}
+
+// Money of one currency.
+message Money {
+  string currency = 10;
+  int64 amount_minor = 20;
+}
+
+message Account {
+  string id = 10;
+  string name = 20;
+  AccountType type = 30;
+  // true for a credit card: balance_minor is then the amount owed.
+  bool liability = 40;
+  string currency = 50;
+  // Credits - debits for an asset, debits - credits for a liability, from the ledger.
+  int64 balance_minor = 60;
+  int64 opening_balance_minor = 70;
+  // Information only, never added to any total. Credit card only.
+  int64 credit_limit_minor = 80;
+  AccountVisibility visibility = 90;
+  bool include_in_overview = 100;
+  string owner_user_id = 110;
+  bool archived = 120;
+  bool can_write = 130;
+  bool can_manage = 140;
+  int64 version = 150;
+  // What the goals of the workspace hold on this account (the total only, no goal names), and what is left of the balance.
+  // An asset account only; both 0 for a card.
+  int64 allocated_minor = 160;
+  int64 available_minor = 170;
+}
+
+message AccessGrant {
+  string user_id = 10;
+  AccessLevel level = 20;
+}
+
+message Category {
+  string id = 10;
+  CategoryKind kind = 20;
+  string name = 30;
+  string icon = 40;
+  string colour = 50;
+  bool archived = 60;
+  int64 version = 70;
+  // Stable key of a category every workspace starts with (food, transfer_fee...); empty for a user's own.
+  string system_key = 80;
+  // Names per language (lowercase two-letter code), written by users; name is the default and the fallback.
+  map<string, string> names = 90;
+}
+
+message Split {
+  string category_id = 10;
+  // Above zero. May be 0 in a request with a single split: the whole amount is used.
+  int64 amount_minor = 20;
+  string note = 30;
+}
+
+message Transaction {
+  string id = 10;
+  TransactionType type = 20;
+  int64 amount_minor = 30;
+  string currency = 40;
+  // YYYY-MM-DD.
+  string occurred_on = 50;
+  string note = 60;
+  string paid_by = 70;
+  string created_by = 80;
+  // Income, expense and refund: the account. Empty for a transfer.
+  string account_id = 90;
+  // Transfer only. An account the caller cannot access is masked: only its id is empty and masked_from / masked_to is set.
+  string from_account_id = 100;
+  string to_account_id = 110;
+  bool masked_from = 120;
+  bool masked_to = 130;
+  int64 fee_minor = 140;
+  string fee_account_id = 150;
+  // Refund only.
+  string refund_of_transaction_id = 160;
+  // Expense only: how much of it was refunded.
+  int64 refunded_minor = 170;
+  repeated Split splits = 180;
+  bool voided = 190;
+  google.protobuf.Timestamp voided_at = 200;
+  google.protobuf.Timestamp created_at = 210;
+  int64 version = 220;
+  // The interest / fee transaction of a debt payment: its payment and the counterparty of the debt (the note is empty;
+  // the client writes "Debt payment: <counterparty>" in its language). Empty for any other transaction.
+  string debt_payment_id = 230;
+  string debt_counterparty = 240;
+  // Planned until completed. A planned transaction has no ledger entries.
+  TransactionStatus status = 250;
+  // When a planned transaction was completed (empty otherwise).
+  google.protobuf.Timestamp completed_at = 260;
+}
+
+message LedgerEntry {
+  string id = 10;
+  string account_id = 20;
+  EntryType entry_type = 30;
+  Direction direction = 40;
+  int64 amount_minor = 50;
+  string currency = 60;
+  string occurred_on = 70;
+  string transaction_id = 80;
+  string debt_id = 90;
+  string reverses_entry_id = 100;
+  string reason = 110;
+  bool reversed = 120;
+  string posted_by = 130;
+  google.protobuf.Timestamp posted_at = 140;
+}
+
+message BudgetLine {
+  // Empty for the workspace budget.
+  string category_id = 10;
+  // The rule in force in the month; 0 and has_budget = false when there is none.
+  bool has_budget = 20;
+  int64 budget_minor = 30;
+  // First month of the rule, YYYY-MM-01.
+  string effective_from = 40;
+  int64 spent_minor = 50;
+  int64 remaining_minor = 60;
+}
+
+message BudgetRule {
+  string id = 10;
+  string category_id = 20;
+  int64 amount_minor = 30;
+  string effective_from = 40;
+  // Empty = open-ended. Exclusive.
+  string effective_to = 50;
+}
+
+message Debt {
+  string id = 10;
+  DebtKind kind = 20;
+  string counterparty = 30;
+  string currency = 40;
+  int64 principal_minor = 50;
+  string opened_on = 60;
+  string due_on = 70;
+  string account_id = 80;
+  string note = 90;
+  int64 outstanding_minor = 100;
+  int64 principal_paid_minor = 110;
+  int64 interest_minor = 120;
+  int64 fee_minor = 130;
+  DebtStatus status = 140;
+  int64 version = 150;
+}
+
+message DebtPayment {
+  string id = 10;
+  string debt_id = 20;
+  string paid_on = 30;
+  string account_id = 40;
+  int64 principal_minor = 50;
+  int64 interest_minor = 60;
+  int64 fee_minor = 70;
+  // principal + interest + fee.
+  int64 total_minor = 80;
+  string interest_category_id = 90;
+  string fee_category_id = 100;
+  string note = 110;
+  bool voided = 120;
+  int64 version = 130;
+}
+
+// ---- accounts ----
+
+message ListAccountsRequest {
+  string workspace_id = 10;
+  // 1 = yes (an int32: a query string has no bool).
+  int32 include_archived = 20;
+}
+message ListAccountsResponse {
+  repeated Account accounts = 10;
+  // Totals per currency: assets, liabilities (amount owed).
+  repeated Money assets = 20;
+  repeated Money liabilities = 30;
+}
+
+message GetAccountRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+}
+message GetAccountResponse {
+  Account account = 10;
+}
+
+message GetAccountSummaryRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  // YYYY-MM.
+  string month = 30;
+}
+message GetAccountSummaryResponse {
+  Account account = 10;
+  int64 income_minor = 20;
+  int64 expense_minor = 30;
+  int64 net_minor = 40;
+  int64 transfers_in_minor = 50;
+  int64 transfers_out_minor = 60;
+  int64 adjustments_minor = 70;
+}
+
+message ListAccountEntriesRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  // 1 = yes (an int32: a query string has no bool).
+  int32 include_voided = 30;
+  int32 page_size = 40;
+  string page_token = 50;
+}
+message ListAccountEntriesResponse {
+  repeated LedgerEntry entries = 10;
+  string next_page_token = 20;
+}
+
+message ListAccountAccessRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+}
+message ListAccountAccessResponse {
+  AccountVisibility visibility = 10;
+  bool include_in_overview = 20;
+  repeated AccessGrant grants = 30;
+}
+
+message CreateAccountRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string name = 30;
+  AccountType type = 40;
+  // Empty = the workspace currency.
+  string currency = 50;
+  // For a credit card, the amount owed at the start.
+  int64 opening_balance_minor = 60;
+  int64 credit_limit_minor = 70;
+  // Unspecified = private. Ignored in a personal workspace.
+  AccountVisibility visibility = 80;
+  bool include_in_overview = 90;
+  repeated AccessGrant grants = 100;
+}
+message CreateAccountResponse {
+  Account account = 10;
+  bool replayed = 20;
+}
+
+message UpdateAccountRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  int64 expected_version = 30;
+  string name = 40;
+  int64 credit_limit_minor = 50;
+}
+message UpdateAccountResponse {
+  Account account = 10;
+}
+
+message AdjustAccountBalanceRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  string idempotency_key = 30;
+  // The real balance (the real amount owed for a credit card).
+  int64 real_balance_minor = 40;
+  // Required, 1 to 200 characters.
+  string reason = 50;
+  string occurred_on = 60;
+}
+message AdjustAccountBalanceResponse {
+  Account account = 10;
+  LedgerEntry entry = 20;
+  bool replayed = 30;
+}
+
+message SetAccountAccessRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  int64 expected_version = 30;
+  AccountVisibility visibility = 40;
+  bool include_in_overview = 50;
+  repeated AccessGrant grants = 60;
+}
+message SetAccountAccessResponse {
+  Account account = 10;
+}
+
+message ArchiveAccountRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+}
+message ArchiveAccountResponse {
+  Account account = 10;
+  bool already_applied = 20;
+}
+
+message RestoreAccountRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+}
+message RestoreAccountResponse {
+  Account account = 10;
+  bool already_applied = 20;
+}
+
+message DeleteAccountRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+}
+message DeleteAccountResponse {}
+
+// ---- categories ----
+
+message ListCategoriesRequest {
+  string workspace_id = 10;
+  // 1 = yes (an int32: a query string has no bool).
+  int32 include_archived = 20;
+}
+message ListCategoriesResponse {
+  repeated Category categories = 10;
+}
+
+message CreateCategoryRequest {
+  string workspace_id = 10;
+  CategoryKind kind = 20;
+  string name = 30;
+  string icon = 40;
+  string colour = 50;
+  map<string, string> names = 60;
+}
+message CreateCategoryResponse {
+  Category category = 10;
+}
+
+message UpdateCategoryRequest {
+  string workspace_id = 10;
+  string category_id = 20;
+  int64 expected_version = 30;
+  string name = 40;
+  string icon = 50;
+  string colour = 60;
+  // Replaces all the names per language; a language not in the map (or with an empty value) is removed.
+  map<string, string> names = 70;
+}
+message UpdateCategoryResponse {
+  Category category = 10;
+}
+
+message ArchiveCategoryRequest {
+  string workspace_id = 10;
+  string category_id = 20;
+}
+message ArchiveCategoryResponse {
+  Category category = 10;
+  bool already_applied = 20;
+}
+
+message RestoreCategoryRequest {
+  string workspace_id = 10;
+  string category_id = 20;
+}
+message RestoreCategoryResponse {
+  Category category = 10;
+  bool already_applied = 20;
+}
+
+message DeleteCategoryRequest {
+  string workspace_id = 10;
+  string category_id = 20;
+}
+message DeleteCategoryResponse {}
+
+message ReassignCategoryRequest {
+  string workspace_id = 10;
+  string category_id = 20;
+  string into_category_id = 30;
+}
+message ReassignCategoryResponse {
+  int32 splits_moved = 10;
+}
+
+// ---- moving accounts between workspaces ----
+
+message PreviewAccountMoveRequest {
+  string workspace_id = 10;
+  string target_workspace_id = 20;
+  repeated string account_ids = 30;
+}
+
+// An account of the group and why it moves: "requested", or the link that pulled it in ("transfer", "refund", "debt").
+message AccountMoveItem {
+  string account_id = 10;
+  string name = 20;
+  string currency = 30;
+  string reason = 40;
+  // The account of the group it is linked to (empty when requested).
+  string via_account_id = 50;
+}
+
+// Something that stops the move; code is "not_owner" (account_id says which).
+message AccountMoveBlocker {
+  string code = 10;
+  string account_id = 20;
+  string message = 30;
+}
+
+message AccountMoveCounts {
+  int32 transactions = 10;
+  int32 ledger_entries = 20;
+  int32 debts = 30;
+  int32 payments = 40;
+}
+
+// What happens to a category the moved splits use: action is "key" (the target's system category), "name" (the
+// target's category of the same name and kind) or "create".
+message AccountMoveCategory {
+  string category_id = 10;
+  string name = 20;
+  CategoryKind kind = 30;
+  string action = 40;
+  string target_category_id = 50;
+}
+
+message DroppedGrant {
+  string account_id = 10;
+  string user_id = 20;
+}
+
+message PreviewAccountMoveResponse {
+  repeated AccountMoveItem group = 10;
+  repeated AccountMoveBlocker blockers = 20;
+  AccountMoveCounts counts = 30;
+  repeated AccountMoveCategory categories = 40;
+  repeated DroppedGrant dropped_grants = 50;
+  repeated string currencies = 60;
+  // The target is a family workspace: private, restricted or (for a manager of it) shared can be chosen.
+  bool target_family = 70;
+  bool target_manager = 80;
+}
+
+message MoveAccountsRequest {
+  string workspace_id = 10;
+  string target_workspace_id = 20;
+  // Exactly the group the preview returned.
+  repeated string account_ids = 30;
+  // Family target only (a personal workspace forces private); empty is private.
+  AccountVisibility visibility = 40;
+  bool include_in_overview = 50;
+  string idempotency_key = 60;
+}
+
+message MoveAccountsResponse {
+  // The accounts as they are in the target workspace.
+  repeated Account accounts = 10;
+  AccountMoveCounts counts = 20;
+  bool replayed = 30;
+}
+
+// ---- transactions ----
+
+message ListTransactionsRequest {
+  string workspace_id = 10;
+  // YYYY-MM; or from / to (YYYY-MM-DD, inclusive).
+  string month = 20;
+  string from = 30;
+  string to = 40;
+  TransactionType type = 50;
+  string account_id = 60;
+  // Matches any split.
+  string category_id = 70;
+  string member_id = 80;
+  string query = 90;
+  // 1 = yes (an int32: a query string has no bool).
+  int32 include_voided = 100;
+  int32 page_size = 110;
+  string page_token = 120;
+  // Unspecified = all.
+  TransactionStatus status = 130;
+}
+message ListTransactionsResponse {
+  repeated Transaction transactions = 10;
+  string next_page_token = 20;
+}
+
+message GetTransactionRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+}
+message GetTransactionResponse {
+  Transaction transaction = 10;
+}
+
+message CreateTransactionRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  // income or expense.
+  TransactionType type = 30;
+  string account_id = 40;
+  int64 amount_minor = 50;
+  string occurred_on = 60;
+  string note = 70;
+  // Empty = the caller.
+  string paid_by = 80;
+  // One to 20 splits adding up to amount_minor.
+  repeated Split splits = 90;
+}
+message CreateTransactionResponse {
+  Transaction transaction = 10;
+  bool replayed = 20;
+}
+
+message UpdateTransactionRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+  int64 expected_version = 30;
+  string account_id = 40;
+  int64 amount_minor = 50;
+  string occurred_on = 60;
+  string note = 70;
+  string paid_by = 80;
+  repeated Split splits = 90;
+}
+message UpdateTransactionResponse {
+  Transaction transaction = 10;
+}
+
+message DeleteTransactionRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+}
+message DeleteTransactionResponse {
+  Transaction transaction = 10;
+  bool already_applied = 20;
+}
+
+message UndoDeleteTransactionRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+}
+message UndoDeleteTransactionResponse {
+  Transaction transaction = 10;
+  bool already_applied = 20;
+}
+
+// Completes a planned transaction: posts its ledger entries with the confirmed amount, account(s), date and note.
+message CompleteTransactionRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+  string idempotency_key = 30;
+  int64 expected_version = 40;
+  // Income and expense: the account.
+  string account_id = 50;
+  // Transfer: the two accounts (the fee stays as planned).
+  string from_account_id = 60;
+  string to_account_id = 70;
+  int64 amount_minor = 80;
+  // YYYY-MM-DD, not after today of the workspace; empty = today.
+  string occurred_on = 90;
+  string note = 100;
+}
+message CompleteTransactionResponse {
+  Transaction transaction = 10;
+  // The transaction was already posted.
+  bool already_applied = 20;
+}
+
+message CreateRefundRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string refund_of_transaction_id = 30;
+  // The account refunded to; empty = the account of the purchase.
+  string account_id = 40;
+  int64 amount_minor = 50;
+  string occurred_on = 60;
+  string note = 70;
+  // Categories of the purchase, adding up to amount_minor.
+  repeated Split splits = 80;
+}
+message CreateRefundResponse {
+  Transaction transaction = 10;
+  bool replayed = 20;
+}
+
+message ListRefundsRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+}
+message ListRefundsResponse {
+  repeated Transaction refunds = 10;
+}
+
+message TransferFee {
+  int64 amount_minor = 10;
+  // Empty = the source account.
+  string account_id = 20;
+  // Expense categories adding up to amount_minor.
+  repeated Split splits = 30;
+}
+
+message CreateTransferRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string from_account_id = 30;
+  string to_account_id = 40;
+  int64 amount_minor = 50;
+  string occurred_on = 60;
+  string note = 70;
+  string paid_by = 80;
+  TransferFee fee = 90;
+}
+message CreateTransferResponse {
+  Transaction transaction = 10;
+  bool replayed = 20;
+}
+
+message UpdateTransferRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+  int64 expected_version = 30;
+  string from_account_id = 40;
+  string to_account_id = 50;
+  int64 amount_minor = 60;
+  string occurred_on = 70;
+  string note = 80;
+  TransferFee fee = 90;
+}
+message UpdateTransferResponse {
+  Transaction transaction = 10;
+}
+
+message DeleteTransferRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+}
+message DeleteTransferResponse {
+  Transaction transaction = 10;
+  bool already_applied = 20;
+}
+
+message UndoDeleteTransferRequest {
+  string workspace_id = 10;
+  string transaction_id = 20;
+}
+message UndoDeleteTransferResponse {
+  Transaction transaction = 10;
+  bool already_applied = 20;
+}
+
+// ---- budgets ----
+
+message ListBudgetsRequest {
+  string workspace_id = 10;
+  // YYYY-MM.
+  string month = 20;
+}
+message ListBudgetsResponse {
+  // The workspace budget (category_id empty).
+  BudgetLine workspace = 10;
+  repeated BudgetLine categories = 20;
+  // Sum of the category budgets in force.
+  int64 allocated_minor = 30;
+  // Workspace budget - allocated; only when there is a workspace budget.
+  int64 unallocated_minor = 40;
+  string currency = 50;
+  // Spending in other currencies, shown beside, never counted.
+  repeated Money other_currencies_spent = 60;
+}
+
+message ListBudgetHistoryRequest {
+  string workspace_id = 10;
+  // Empty = the workspace budget.
+  string category_id = 20;
+}
+message ListBudgetHistoryResponse {
+  repeated BudgetRule rules = 10;
+}
+
+message SetWorkspaceBudgetRequest {
+  string workspace_id = 10;
+  int64 amount_minor = 20;
+  // YYYY-MM, the current month or later.
+  string effective_from = 30;
+}
+message SetWorkspaceBudgetResponse {
+  BudgetRule rule = 10;
+}
+
+message SetCategoryBudgetRequest {
+  string workspace_id = 10;
+  string category_id = 20;
+  int64 amount_minor = 30;
+  string effective_from = 40;
+}
+message SetCategoryBudgetResponse {
+  BudgetRule rule = 10;
+}
+
+message ClearBudgetRequest {
+  string workspace_id = 10;
+  // Empty = the workspace budget.
+  string category_id = 20;
+  string effective_from = 30;
+}
+message ClearBudgetResponse {}
+
+// ---- debts ----
+
+message ListDebtsRequest {
+  string workspace_id = 10;
+  DebtKind kind = 20;
+  DebtStatus status = 30;
+  string counterparty = 40;
+  int32 page_size = 50;
+  string page_token = 60;
+}
+message ListDebtsResponse {
+  repeated Debt debts = 10;
+  string next_page_token = 20;
+  // Outstanding principal per currency.
+  repeated Money receivables = 30;
+  repeated Money payables = 40;
+}
+
+message GetDebtRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+}
+message GetDebtResponse {
+  Debt debt = 10;
+}
+
+message CreateDebtRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  DebtKind kind = 30;
+  string counterparty = 40;
+  int64 principal_minor = 50;
+  string account_id = 60;
+  string opened_on = 70;
+  string due_on = 80;
+  string note = 90;
+}
+message CreateDebtResponse {
+  Debt debt = 10;
+  bool replayed = 20;
+}
+
+message UpdateDebtRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  int64 expected_version = 30;
+  string counterparty = 40;
+  string due_on = 50;
+  string note = 60;
+}
+message UpdateDebtResponse {
+  Debt debt = 10;
+}
+
+message VoidDebtRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+}
+message VoidDebtResponse {
+  Debt debt = 10;
+  bool already_applied = 20;
+}
+
+message UndoVoidDebtRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+}
+message UndoVoidDebtResponse {
+  Debt debt = 10;
+  bool already_applied = 20;
+}
+
+message RecordDebtPaymentRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  string idempotency_key = 30;
+  string paid_on = 40;
+  string account_id = 50;
+  int64 principal_minor = 60;
+  int64 interest_minor = 70;
+  int64 fee_minor = 80;
+  // Empty = the default "Loan interest" / "Interest received" category.
+  string interest_category_id = 90;
+  string fee_category_id = 100;
+  string note = 110;
+}
+message RecordDebtPaymentResponse {
+  DebtPayment payment = 10;
+  Debt debt = 20;
+  bool replayed = 30;
+}
+
+message ListDebtPaymentsRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  // 1 = yes (an int32: a query string has no bool).
+  int32 include_voided = 30;
+}
+message ListDebtPaymentsResponse {
+  repeated DebtPayment payments = 10;
+}
+
+message VoidDebtPaymentRequest {
+  string workspace_id = 10;
+  string payment_id = 20;
+}
+message VoidDebtPaymentResponse {
+  DebtPayment payment = 10;
+  bool already_applied = 20;
+}
+
+message UndoVoidDebtPaymentRequest {
+  string workspace_id = 10;
+  string payment_id = 20;
+}
+message UndoVoidDebtPaymentResponse {
+  DebtPayment payment = 10;
+  bool already_applied = 20;
+}
+
+message AdjustDebtRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  string idempotency_key = 30;
+  // Signed: positive raises the outstanding, negative lowers it. Not zero.
+  int64 delta_minor = 40;
+  // Required.
+  string reason = 50;
+}
+message AdjustDebtResponse {
+  Debt debt = 10;
+  bool replayed = 20;
+}
+
+// ---- overview ----
+
+message QuickAddAccount {
+  Account account = 10;
+  bool last_used = 20;
+}
+message GetQuickAddRequest {
+  string workspace_id = 10;
+}
+message GetQuickAddResponse {
+  // Ordered by the usage of the caller only.
+  repeated Category expense_categories = 10;
+  repeated Category income_categories = 20;
+  repeated QuickAddAccount accounts = 30;
+  string last_payer = 40;
+  string currency = 50;
+}
+
+message RankedAmount {
+  // category id or user id.
+  string id = 10;
+  int64 amount_minor = 20;
+}
+
+message PrivateAggregate {
+  repeated Money assets = 10;
+  int32 accounts = 20;
+}
+
+message GetDashboardRequest {
+  string workspace_id = 10;
+  // YYYY-MM.
+  string month = 20;
+}
+message GetDashboardResponse {
+  repeated Money assets = 10;
+  repeated Money liabilities = 20;
+  repeated Money receivables = 30;
+  repeated Money payables = 40;
+  repeated Money net_worth = 50;
+  repeated Money income = 60;
+  repeated Money expense = 70;
+  repeated Money previous_income = 80;
+  repeated Money previous_expense = 90;
+  repeated Account accounts = 100;
+  BudgetLine workspace_budget = 110;
+  repeated BudgetLine category_budgets = 120;
+  repeated RankedAmount expense_by_category = 130;
+  // Family only; grouped by paid_by.
+  repeated RankedAmount expense_by_member = 140;
+  repeated Transaction recent = 150;
+  // Family only: opted-in private accounts, as an aggregate.
+  PrivateAggregate private_accounts = 160;
+  int32 overdue_debts = 170;
+  string currency = 180;
+  // Planned transactions the caller can see, soonest first, of every month (up to 10).
+  repeated Transaction upcoming = 190;
+  // Today in the time zone of the workspace, YYYY-MM-DD: a planned transaction before it is overdue.
+  string today = 200;
+  // Allocated to the savings goals the caller can see, per currency.
+  repeated Money savings_total = 210;
+  // Goals the caller can see whose accounts hold less than the goals claim on them.
+  int32 underfunded_goals = 220;
+}
+
+message MonthPoint {
+  string month = 10;
+  int64 income_minor = 20;
+  int64 expense_minor = 30;
+  int64 net_minor = 40;
+  int64 adjustments_minor = 50;
+}
+
+message AccountFlow {
+  string account_id = 10;
+  int64 inflow_minor = 20;
+  int64 outflow_minor = 30;
+  int64 transfers_in_minor = 40;
+  int64 transfers_out_minor = 50;
+}
+
+message CategoryTrend {
+  string category_id = 10;
+  repeated int64 monthly_minor = 20;
+}
+
+message GetReportRequest {
+  string workspace_id = 10;
+  // YYYY-MM of the last month of the range.
+  string month = 20;
+  // 1, 3, 6 or 12.
+  int32 months = 30;
+  ReportScope scope = 40;
+}
+message GetReportResponse {
+  string currency = 10;
+  int64 income_minor = 20;
+  int64 expense_minor = 30;
+  int64 net_minor = 40;
+  int64 previous_expense_minor = 50;
+  // Expense is net of refunds.
+  repeated RankedAmount expense_by_category = 60;
+  repeated RankedAmount income_by_category = 70;
+  repeated RankedAmount expense_by_member = 80;
+  repeated Transaction top_transactions = 90;
+  repeated MonthPoint cash_flow = 100;
+  repeated AccountFlow account_flow = 110;
+  repeated CategoryTrend trends = 120;
+  repeated string trend_months = 130;
+  repeated Money other_currencies = 140;
+}
+
+// Which notifications the workspace sends (off = never sent). The user's own preferences per category are courier's.
+message NotificationSettings {
+  bool budget = 10; // budget warning (80 %) and exceeded (100 %)
+  bool debt_due = 20; // a debt is due soon, today or overdue
+  bool account_access = 30; // the access of a member to an account changed
+  bool member_activity = 40; // another member added a transaction to a shared account
+  bool planned_due = 50; // a planned transaction is due or overdue
+  bool savings = 60; // a savings goal reminder: monthly, deadline, overdue, behind, completed
+}
+message Settings {
+  string currency = 10;
+  NotificationSettings notifications = 20;
+  // IANA name; decides what "today" is for the workspace.
+  string timezone = 30;
+}
+message GetSettingsRequest {
+  string workspace_id = 10;
+}
+message GetSettingsResponse {
+  Settings settings = 10;
+}
+message UpdateSettingsRequest {
+  string workspace_id = 10;
+  string currency = 20; // empty = unchanged
+  NotificationSettings notifications = 30; // absent = unchanged
+  string timezone = 40; // empty = unchanged
+}
+message UpdateSettingsResponse {
+  Settings settings = 10;
+}
+message StreamEventsRequest {
+  string workspace_id = 10;
+}
+message StreamEventsResponse {
+  // The stream is open and subscribed: read the data again (the first message, and after every reconnect).
+  bool ready = 10;
+  bool heartbeat = 20;
+  // What changed: accounts | ledger | categories | budgets | debts | savings | settings. Empty for ready and heartbeat.
+  string entity = 30;
+}
+
+// ---- savings goals ----
+
+enum SavingsStatus {
+  SAVINGS_STATUS_UNSPECIFIED = 0;
+  SAVINGS_STATUS_ACTIVE = 1;
+  SAVINGS_STATUS_COMPLETED = 2;
+  SAVINGS_STATUS_ARCHIVED = 3;
+}
+
+enum SavingsPace {
+  SAVINGS_PACE_UNSPECIFIED = 0;
+  SAVINGS_PACE_NO_DEADLINE = 1;
+  SAVINGS_PACE_ON_TRACK = 2;
+  SAVINGS_PACE_BEHIND = 3;
+  SAVINGS_PACE_OVERDUE = 4;
+  SAVINGS_PACE_COMPLETED = 5;
+}
+
+enum SavingsEntryKind {
+  SAVINGS_ENTRY_KIND_UNSPECIFIED = 0;
+  SAVINGS_ENTRY_KIND_CONTRIBUTION = 1;
+  SAVINGS_ENTRY_KIND_WITHDRAWAL = 2;
+}
+
+// What a goal holds on one account. account_id is empty (and masked true) when the caller cannot see the account: the
+// amount is still the caller's to know, the account is not.
+message SavingsAllocation {
+  string account_id = 10;
+  bool masked = 20;
+  int64 amount_minor = 30;
+}
+
+message SavingsGoal {
+  string id = 10;
+  string name = 20;
+  string note = 30;
+  string currency = 40;
+  int64 target_minor = 50;
+  // YYYY-MM-DD.
+  string start_date = 60;
+  // Empty: no deadline.
+  string target_date = 70;
+  // Planned monthly contribution; 0 = none.
+  int64 monthly_minor = 80;
+  // Day of the month (1..28) of the reminder; 0 = none.
+  int32 reminder_day = 90;
+  AccountVisibility visibility = 100;
+  string owner_user_id = 110;
+  int64 allocated_minor = 120;
+  // allocated / target in whole percent (may exceed 100).
+  int32 percent = 130;
+  // What a linear plan from start to target date would hold today; 0 without a deadline.
+  int64 expected_minor = 140;
+  SavingsPace pace = 150;
+  // The accounts of the goal hold less than all the goals claim on them.
+  bool underfunded = 160;
+  int64 shortfall_minor = 170;
+  repeated SavingsAllocation allocations = 180;
+  bool can_write = 190;
+  bool can_manage = 200;
+  google.protobuf.Timestamp completed_at = 210;
+  bool archived = 220;
+  int64 version = 230;
+  SavingsStatus status = 240;
+  // Only for the one who can manage the goal.
+  repeated AccessGrant grants = 250;
+}
+
+message SavingsEntry {
+  string id = 10;
+  string goal_id = 20;
+  // Empty when masked.
+  string account_id = 30;
+  bool account_masked = 40;
+  SavingsEntryKind kind = 50;
+  int64 amount_minor = 60;
+  string currency = 70;
+  string occurred_on = 80;
+  string note = 90;
+  string created_by = 100;
+  google.protobuf.Timestamp created_at = 110;
+}
+
+message SavingsMonth {
+  string month = 10;
+  int64 contributed_minor = 20;
+  int64 withdrawn_minor = 30;
+  // contributed - withdrawn.
+  int64 net_minor = 40;
+  // Income of the month in the workspace currency (the flows of the dashboard); the client computes the ratio.
+  int64 income_minor = 50;
+}
+
+message SavingsReport {
+  // Currency of the workspace: income_minor and the monthly figures are in it.
+  string currency = 10;
+  repeated Money allocated = 20;
+  repeated SavingsMonth months = 30;
+  int32 goals_active = 40;
+  int32 goals_on_track = 50;
+  int32 goals_behind = 60;
+  int32 goals_overdue = 70;
+  int32 goals_completed = 80;
+  int32 goals_underfunded = 90;
+  repeated SavingsEntry recent = 100;
+}
+
+message ListSavingsGoalsRequest {
+  string workspace_id = 10;
+  // 1 = include the archived goals (an int32: a query string has no bool).
+  int32 include_archived = 20;
+}
+message ListSavingsGoalsResponse {
+  repeated SavingsGoal goals = 10;
+  // Allocated to the active goals, per currency.
+  repeated Money allocated = 20;
+  // Today in the time zone of the workspace.
+  string today = 30;
+}
+
+message GetSavingsGoalRequest {
+  string workspace_id = 10;
+  string goal_id = 20;
+}
+message GetSavingsGoalResponse {
+  SavingsGoal goal = 10;
+}
+
+message CreateSavingsGoalRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string name = 30;
+  string note = 40;
+  // Empty: the currency of the workspace.
+  string currency = 50;
+  int64 target_minor = 60;
+  // Empty: today.
+  string start_date = 70;
+  string target_date = 80;
+  int64 monthly_minor = 90;
+  int32 reminder_day = 100;
+  // A personal workspace: private. Empty: private.
+  AccountVisibility visibility = 110;
+  repeated AccessGrant grants = 120;
+}
+message CreateSavingsGoalResponse {
+  SavingsGoal goal = 10;
+  bool replayed = 20;
+}
+
+message UpdateSavingsGoalRequest {
+  string workspace_id = 10;
+  string goal_id = 20;
+  int64 expected_version = 30;
+  string name = 40;
+  string note = 50;
+  int64 target_minor = 60;
+  // Empty clears the deadline.
+  string target_date = 70;
+  // 0 clears it.
+  int64 monthly_minor = 80;
+  int32 reminder_day = 90;
+}
+message UpdateSavingsGoalResponse {
+  SavingsGoal goal = 10;
+}
+
+message SetSavingsGoalAccessRequest {
+  string workspace_id = 10;
+  string goal_id = 20;
+  int64 expected_version = 30;
+  AccountVisibility visibility = 40;
+  repeated AccessGrant grants = 50;
+}
+message SetSavingsGoalAccessResponse {
+  SavingsGoal goal = 10;
+}
+
+message ArchiveSavingsGoalRequest {
+  string workspace_id = 10;
+  string goal_id = 20;
+}
+message ArchiveSavingsGoalResponse {
+  SavingsGoal goal = 10;
+  bool already_applied = 20;
+}
+
+message RestoreSavingsGoalRequest {
+  string workspace_id = 10;
+  string goal_id = 20;
+}
+message RestoreSavingsGoalResponse {
+  SavingsGoal goal = 10;
+  bool already_applied = 20;
+}
+
+message AddSavingsContributionRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string goal_id = 30;
+  string account_id = 40;
+  int64 amount_minor = 50;
+  // Empty: today of the workspace.
+  string occurred_on = 60;
+  string note = 70;
+}
+message AddSavingsContributionResponse {
+  SavingsGoal goal = 10;
+  SavingsEntry entry = 20;
+  bool replayed = 30;
+}
+
+message WithdrawSavingsRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string goal_id = 30;
+  string account_id = 40;
+  int64 amount_minor = 50;
+  string occurred_on = 60;
+  string note = 70;
+}
+message WithdrawSavingsResponse {
+  SavingsGoal goal = 10;
+  SavingsEntry entry = 20;
+  bool replayed = 30;
+}
+
+message ListSavingsEntriesRequest {
+  string workspace_id = 10;
+  // Either, both or none.
+  string goal_id = 20;
+  string account_id = 30;
+  int32 page_size = 40;
+  string page_token = 50;
+}
+message ListSavingsEntriesResponse {
+  repeated SavingsEntry entries = 10;
+  string next_page_token = 20;
+}
+
+message GetSavingsReportRequest {
+  string workspace_id = 10;
+  // YYYY-MM of the last month of the range.
+  string month = 20;
+  // 1, 3, 6 or 12.
+  int32 months = 30;
+}
+message GetSavingsReportResponse {
+  SavingsReport report = 10;
+}
