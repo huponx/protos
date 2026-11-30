@@ -1471,12 +1471,12 @@ message GetReportResponse {
 
 // Which notifications the workspace sends (off = never sent). The user's own preferences per category are courier's.
 message NotificationSettings {
-  bool budget = 10;           // budget warning (80 %) and exceeded (100 %)
-  bool debt_due = 20;         // a debt is due soon, today or overdue
-  bool account_access = 30;   // the access of a member to an account changed
-  bool member_activity = 40;  // another member added a transaction to a shared account
-  bool planned_due = 50;      // a planned transaction is due or overdue
-  bool savings = 60;          // a savings goal reminder: monthly, deadline, overdue, behind, completed
+  bool budget = 10; // budget warning (80 %) and exceeded (100 %)
+  bool debt_due = 20; // a debt is due soon, today or overdue
+  bool account_access = 30; // the access of a member to an account changed
+  bool member_activity = 40; // another member added a transaction to a shared account
+  bool planned_due = 50; // a planned transaction is due or overdue
+  bool savings = 60; // a savings goal reminder: monthly, deadline, overdue, behind, completed
 }
 message Settings {
   string currency = 10;
@@ -1492,9 +1492,9 @@ message GetSettingsResponse {
 }
 message UpdateSettingsRequest {
   string workspace_id = 10;
-  string currency = 20;                       // empty = unchanged
-  NotificationSettings notifications = 30;    // absent = unchanged
-  string timezone = 40;                       // empty = unchanged
+  string currency = 20; // empty = unchanged
+  NotificationSettings notifications = 30; // absent = unchanged
+  string timezone = 40; // empty = unchanged
 }
 message UpdateSettingsResponse {
   Settings settings = 10;
