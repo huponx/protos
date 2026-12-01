@@ -1869,7 +1869,6 @@ message GetSavingsReportResponse {
   SavingsReport report = 10;
 }
 
-
 // ---- installments ----
 //
 // A plan is metadata + a schedule: it never posts a ledger entry. Only real transactions move balances (see V64).
