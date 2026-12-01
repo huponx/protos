@@ -418,6 +418,96 @@ service FinanceService {
       any_of: ["finance:ledger:write"]
     };
   }
+  // ListInstallmentPlans lists the installment plans of the cards the caller can see (by account / status) with the card's installment breakdown. Permission: finance:ledger:read.
+  rpc ListInstallmentPlans(ListInstallmentPlansRequest) returns (ListInstallmentPlansResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetInstallmentPlan returns one plan with its periods, allocations and settlement. Permission: finance:ledger:read.
+  rpc GetInstallmentPlan(GetInstallmentPlanRequest) returns (GetInstallmentPlanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListLinkableTransfers lists the posted transfers into the card of a plan with what of each is allocated. Permission: finance:ledger:read.
+  rpc ListLinkableTransfers(ListLinkableTransfersRequest) returns (ListLinkableTransfersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // PreviewInstallmentSettlement reads what an early settlement would close; it suggests no amount. Permission: finance:ledger:read.
+  rpc PreviewInstallmentSettlement(PreviewInstallmentSettlementRequest) returns (PreviewInstallmentSettlementResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // CreateInstallmentPlan creates a plan and its whole schedule (metadata: it posts no entry itself). Needs idempotency_key. Permission: finance:ledger:write.
+  rpc CreateInstallmentPlan(CreateInstallmentPlanRequest) returns (CreateInstallmentPlanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UpdateInstallmentPlan changes the name and the note. Needs expected_version. Permission: finance:ledger:write.
+  rpc UpdateInstallmentPlan(UpdateInstallmentPlanRequest) returns (UpdateInstallmentPlanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CancelInstallmentPlan cancels a plan: its open periods are cancelled, nothing is deleted or reversed. Permission: finance:ledger:write.
+  rpc CancelInstallmentPlan(CancelInstallmentPlanRequest) returns (CancelInstallmentPlanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // MarkInstallmentCharged marks that the bank/merchant charged a period (bank conversion, full upfront). Permission: finance:ledger:write.
+  rpc MarkInstallmentCharged(MarkInstallmentChargedRequest) returns (MarkInstallmentChargedResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RecordInstallmentCharge records a real merchant charge of a monthly_charges period: it posts one expense. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc RecordInstallmentCharge(RecordInstallmentChargeRequest) returns (RecordInstallmentChargeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoInstallmentCharge voids the expense of a charge through the plan and returns the period to planned. Permission: finance:ledger:write.
+  rpc UndoInstallmentCharge(UndoInstallmentChargeRequest) returns (UndoInstallmentChargeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RecordInstallmentPayment allocates (part of) a transfer bank -> card to periods; the transfer is created or linked. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc RecordInstallmentPayment(RecordInstallmentPaymentRequest) returns (RecordInstallmentPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoInstallmentPayment voids one allocation; the transfer stays as an ordinary repayment. Permission: finance:ledger:write.
+  rpc UndoInstallmentPayment(UndoInstallmentPaymentRequest) returns (UndoInstallmentPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // WaiveInstallment forgives the remaining part of a period. Permission: finance:ledger:write.
+  rpc WaiveInstallment(WaiveInstallmentRequest) returns (WaiveInstallmentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SettleInstallmentPlan settles a plan early; every amount is explicit. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc SettleInstallmentPlan(SettleInstallmentPlanRequest) returns (SettleInstallmentPlanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UndoInstallmentSettlement reverses a settlement within the undo grace period. Permission: finance:ledger:write.
+  rpc UndoInstallmentSettlement(UndoInstallmentSettlementRequest) returns (UndoInstallmentSettlementResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
   // UpdateSettings changes the settings of the workspace. Permission: finance:settings:write.
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse) {
     option (authz.v1.rule) = {
@@ -666,6 +756,9 @@ message Debt {
   int64 fee_minor = 130;
   DebtStatus status = 140;
   int64 version = 150;
+  // Principal already paid (or collected) before the app; shown only, not in the ledger nor in outstanding_minor.
+  // The original principal is principal_minor + paid_before_minor.
+  int64 paid_before_minor = 160;
 }
 
 message DebtPayment {
@@ -760,6 +853,8 @@ message CreateAccountRequest {
   AccountVisibility visibility = 80;
   bool include_in_overview = 90;
   repeated AccessGrant grants = 100;
+  // YYYY-MM-DD, the day the account starts to be used; the opening entry is dated with it. Empty = today.
+  string opened_on = 110;
 }
 message CreateAccountResponse {
   Account account = 10;
@@ -772,6 +867,8 @@ message UpdateAccountRequest {
   int64 expected_version = 30;
   string name = 40;
   int64 credit_limit_minor = 50;
+  // Unspecified = unchanged. Between a credit card and an asset type only while the account is unused.
+  AccountType type = 60;
 }
 message UpdateAccountResponse {
   Account account = 10;
@@ -1259,6 +1356,16 @@ message CreateDebtRequest {
   string opened_on = 70;
   string due_on = 80;
   string note = 90;
+  // A debt that existed before the app: principal_minor is what REMAINS, and no lend/borrow entry is posted (the money
+  // moved before). The schedule is informational (reminders only, no ledger).
+  bool existing = 100;
+  repeated DebtScheduleRow schedule = 110;
+  // Only with existing: the principal already paid back before the app (principal_minor is still what REMAINS).
+  int64 paid_before_minor = 120;
+}
+message DebtScheduleRow {
+  string due_on = 10;
+  int64 principal_minor = 20;
 }
 message CreateDebtResponse {
   Debt debt = 10;
@@ -1477,6 +1584,7 @@ message NotificationSettings {
   bool member_activity = 40; // another member added a transaction to a shared account
   bool planned_due = 50; // a planned transaction is due or overdue
   bool savings = 60; // a savings goal reminder: monthly, deadline, overdue, behind, completed
+  bool installments = 70; // an installment period is due or overdue
 }
 message Settings {
   string currency = 10;
@@ -1506,7 +1614,7 @@ message StreamEventsResponse {
   // The stream is open and subscribed: read the data again (the first message, and after every reconnect).
   bool ready = 10;
   bool heartbeat = 20;
-  // What changed: accounts | ledger | categories | budgets | debts | savings | settings. Empty for ready and heartbeat.
+  // What changed: accounts | ledger | categories | budgets | debts | savings | installments | settings. Empty for ready and heartbeat.
   string entity = 30;
 }
 
@@ -1759,4 +1867,400 @@ message GetSavingsReportRequest {
 }
 message GetSavingsReportResponse {
   SavingsReport report = 10;
+}
+
+
+// ---- installments ----
+//
+// A plan is metadata + a schedule: it never posts a ledger entry. Only real transactions move balances (see V64).
+
+enum InstallmentPlanType {
+  INSTALLMENT_PLAN_TYPE_UNSPECIFIED = 0;
+  INSTALLMENT_PLAN_TYPE_BANK_CONVERSION = 1;
+  INSTALLMENT_PLAN_TYPE_MERCHANT = 2;
+}
+enum InstallmentCollectionMethod {
+  INSTALLMENT_COLLECTION_METHOD_UNSPECIFIED = 0;
+  INSTALLMENT_COLLECTION_METHOD_FULL_UPFRONT = 1;
+  INSTALLMENT_COLLECTION_METHOD_MONTHLY_CHARGES = 2;
+}
+enum InstallmentFeeKind {
+  INSTALLMENT_FEE_KIND_UNSPECIFIED = 0;
+  INSTALLMENT_FEE_KIND_CONVERSION = 1;
+  INSTALLMENT_FEE_KIND_MERCHANT = 2;
+}
+enum InstallmentFeeTreatment {
+  INSTALLMENT_FEE_TREATMENT_UNSPECIFIED = 0;
+  INSTALLMENT_FEE_TREATMENT_CHARGED_TO_CARD = 1;
+  INSTALLMENT_FEE_TREATMENT_PAID_FROM_BANK = 2;
+  INSTALLMENT_FEE_TREATMENT_INCLUDED_IN_INSTALLMENT = 3;
+}
+enum InstallmentPlanStatus {
+  INSTALLMENT_PLAN_STATUS_UNSPECIFIED = 0;
+  INSTALLMENT_PLAN_STATUS_ACTIVE = 1;
+  INSTALLMENT_PLAN_STATUS_SETTLED = 2;
+  INSTALLMENT_PLAN_STATUS_CANCELLED = 3;
+}
+// The stored status of a period; due / overdue are derived flags of InstallmentPeriod.
+enum InstallmentPeriodStatus {
+  INSTALLMENT_PERIOD_STATUS_UNSPECIFIED = 0;
+  INSTALLMENT_PERIOD_STATUS_PLANNED = 1;
+  INSTALLMENT_PERIOD_STATUS_CHARGED = 2;
+  INSTALLMENT_PERIOD_STATUS_PARTIALLY_PAID = 3;
+  INSTALLMENT_PERIOD_STATUS_PAID = 4;
+  INSTALLMENT_PERIOD_STATUS_WAIVED = 5;
+  INSTALLMENT_PERIOD_STATUS_CANCELLED = 6;
+}
+
+message InstallmentAllocation {
+  string id = 10;
+  string plan_id = 20;
+  string period_id = 30;
+  // The transfer (bank -> card) this part of is applied to the period.
+  string transaction_id = 40;
+  int64 amount_minor = 50;
+  string created_at = 60;
+}
+
+message InstallmentPeriod {
+  string id = 10;
+  string plan_id = 20;
+  int32 seq = 30;
+  string due_on = 40;
+  int64 principal_minor = 50;
+  int64 interest_minor = 60;
+  int64 fee_minor = 70;
+  int64 amount_due_minor = 80;
+  int64 paid_minor = 90;
+  int64 waived_minor = 100;
+  // amount_due - paid - waived for a period that is still open, 0 otherwise.
+  int64 remaining_minor = 110;
+  InstallmentPeriodStatus status = 120;
+  // Derived from the due date and today of the workspace; only for planned / charged / partially_paid periods.
+  bool due = 130;
+  bool overdue = 140;
+  // A period of an imported plan that was paid before the app (no payment rows, no entries).
+  bool historical = 150;
+  string charged_on = 160;
+  string charge_transaction_id = 170;
+  string accrual_transaction_id = 180;
+  repeated InstallmentAllocation allocations = 190;
+}
+
+message InstallmentSettlement {
+  string id = 10;
+  string plan_id = 20;
+  string settled_on = 30;
+  int64 principal_settled_minor = 40;
+  int64 principal_waived_minor = 50;
+  int64 interest_billed_minor = 60;
+  int64 interest_waived_minor = 70;
+  int64 fee_minor = 80;
+  InstallmentFeeTreatment fee_treatment = 90;
+  int64 actual_settlement_minor = 100;
+  string transfer_transaction_id = 110;
+  int64 transfer_allocated_minor = 120;
+  string interest_expense_transaction_id = 130;
+  string fee_expense_transaction_id = 140;
+  // The principal forgiven (principal_waived) is NOT adjusted in the ledger: this is the amount a balance adjustment of
+  // the card would need, so the UI can link it.
+  int64 balance_adjustment_needed_minor = 150;
+  // True inside the undo grace period.
+  bool can_undo = 160;
+}
+
+message InstallmentPlan {
+  string id = 10;
+  string account_id = 20;
+  string charge_account_id = 30;
+  InstallmentPlanType plan_type = 40;
+  InstallmentCollectionMethod collection_method = 50;
+  string name = 60;
+  string currency = 70;
+  int64 principal_minor = 80;
+  int64 interest_total_minor = 90;
+  int32 interest_bps = 100;
+  int64 fee_minor = 110;
+  InstallmentFeeKind fee_kind = 120;
+  InstallmentFeeTreatment fee_treatment = 130;
+  int32 installment_count = 140;
+  string first_due_on = 150;
+  string original_transaction_id = 160;
+  string fee_transaction_id = 170;
+  bool imported = 180;
+  int64 opening_remaining_minor = 190;
+  int32 paid_count_at_import = 200;
+  InstallmentPlanStatus status = 210;
+  string note = 220;
+  int64 version = 230;
+  // Derived live values: periods paid, waived or historical (shows 2/6); principal of the periods not yet paid/waived/
+  // cancelled/historical (a partly paid period keeps its full principal until it is fully paid or waived).
+  int32 progress_done = 240;
+  int64 remaining_principal_minor = 250;
+  // The earliest open period.
+  string next_due_on = 260;
+  int64 next_due_minor = 270;
+  int32 overdue_count = 280;
+  repeated InstallmentPeriod periods = 290;
+  InstallmentSettlement settlement = 300;
+}
+
+message ListInstallmentPlansRequest {
+  string workspace_id = 10;
+  // Empty = every card the caller can see.
+  string account_id = 20;
+  InstallmentPlanStatus status = 30;
+  int32 page_size = 40;
+  string page_token = 50;
+}
+message ListInstallmentPlansResponse {
+  repeated InstallmentPlan plans = 10;
+  string next_page_token = 20;
+  // Only with account_id: the breakdown of what the card owes. total = installment + regular = the balance.
+  int64 installment_owed_minor = 30;
+  int64 regular_owed_minor = 40;
+  int64 total_owed_minor = 50;
+  int64 credit_limit_minor = 60;
+  int64 available_minor = 70;
+  // Periods of monthly_charges plans not charged yet: committed, not owed.
+  int64 future_committed_minor = 80;
+}
+
+message GetInstallmentPlanRequest {
+  string workspace_id = 10;
+  string plan_id = 20;
+}
+message GetInstallmentPlanResponse {
+  InstallmentPlan plan = 10;
+}
+
+message CreatePurchase {
+  string category_id = 10;
+  string occurred_on = 20;
+  string note = 30;
+}
+
+message CreateInstallmentPlanRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  // The credit card the plan belongs to.
+  string account_id = 30;
+  InstallmentPlanType plan_type = 40;
+  // merchant only.
+  InstallmentCollectionMethod collection_method = 50;
+  // merchant + monthly_charges only (required there): the account the merchant debits on each charge: this card, or an
+  // unarchived bank / wallet / cash account in the same currency.
+  string charge_account_id = 60;
+  string name = 70;
+  int64 principal_minor = 80;
+  int64 interest_total_minor = 90;
+  int32 interest_bps = 100;
+  int64 fee_minor = 110;
+  InstallmentFeeKind fee_kind = 120;
+  InstallmentFeeTreatment fee_treatment = 130;
+  int32 installment_count = 140;
+  // The due date of the first period; for an imported plan the due date of the first period NOT paid yet.
+  string first_due_on = 150;
+  // bank_conversion: the posted expense of the card that is converted (required unless imported). merchant full_upfront:
+  // an existing purchase to link, or create_purchase.
+  string original_transaction_id = 160;
+  // merchant full_upfront only: create the purchase expense (principal) on the card.
+  CreatePurchase create_purchase = 170;
+  // Import of a plan that started before the app.
+  bool imported = 180;
+  int32 paid_count = 190;
+  // What is left of the principal (typed; wins over principal - paid_count x installment).
+  int64 remaining_principal_minor = 200;
+  // The account an interest/fee expense is paid from (paid_from_bank); for charged_to_card the card is used.
+  string fee_account_id = 210;
+  string fee_category_id = 220;
+  string note = 230;
+}
+message CreateInstallmentPlanResponse {
+  InstallmentPlan plan = 10;
+  bool replayed = 20;
+}
+
+message UpdateInstallmentPlanRequest {
+  string workspace_id = 10;
+  string plan_id = 20;
+  int64 expected_version = 30;
+  string name = 40;
+  string note = 50;
+}
+message UpdateInstallmentPlanResponse {
+  InstallmentPlan plan = 10;
+}
+
+message CancelInstallmentPlanRequest {
+  string workspace_id = 10;
+  string plan_id = 20;
+}
+message CancelInstallmentPlanResponse {
+  InstallmentPlan plan = 10;
+  bool already_applied = 20;
+}
+
+message MarkInstallmentChargedRequest {
+  string workspace_id = 10;
+  string period_id = 20;
+  // Empty = today.
+  string charged_on = 30;
+  // Category of the interest/fee expense (included_in_installment); empty = the default.
+  string category_id = 40;
+}
+message MarkInstallmentChargedResponse {
+  InstallmentPlan plan = 10;
+  bool already_applied = 20;
+}
+
+message RecordInstallmentChargeRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string period_id = 30;
+  string charged_on = 40;
+  // Default and only accepted value: the amount due of the period.
+  int64 amount_minor = 50;
+  string category_id = 60;
+  // Default = the plan's charge_account_id.
+  string account_id = 70;
+  string note = 80;
+}
+message RecordInstallmentChargeResponse {
+  InstallmentPlan plan = 10;
+  string transaction_id = 20;
+  bool replayed = 30;
+}
+
+message UndoInstallmentChargeRequest {
+  string workspace_id = 10;
+  string period_id = 20;
+}
+message UndoInstallmentChargeResponse {
+  InstallmentPlan plan = 10;
+  bool already_applied = 20;
+}
+
+message InstallmentTransferSource {
+  // The account the money comes from.
+  string from_account_id = 10;
+  // 0 = the sum of the allocations; more = the extra is an ordinary card repayment.
+  int64 transfer_amount_minor = 20;
+  string paid_on = 30;
+  string note = 40;
+}
+message InstallmentAllocationInput {
+  string period_id = 10;
+  int64 amount_minor = 20;
+}
+message RecordInstallmentPaymentRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string plan_id = 25;
+  oneof source {
+    InstallmentTransferSource create = 30;
+    string existing_transaction_id = 40;
+  }
+  repeated InstallmentAllocationInput allocations = 50;
+}
+message RecordInstallmentPaymentResponse {
+  InstallmentPlan plan = 10;
+  repeated InstallmentAllocation allocations = 20;
+  string transaction_id = 30;
+  int64 transfer_amount_minor = 40;
+  int64 allocated_total_minor = 50;
+  // The part of the transfer applied to no period: an ordinary repayment of the card.
+  int64 unallocated_minor = 60;
+  bool replayed = 70;
+}
+
+message UndoInstallmentPaymentRequest {
+  string workspace_id = 10;
+  string payment_id = 20;
+}
+message UndoInstallmentPaymentResponse {
+  InstallmentPlan plan = 10;
+  bool already_applied = 20;
+}
+
+message WaiveInstallmentRequest {
+  string workspace_id = 10;
+  string period_id = 20;
+}
+message WaiveInstallmentResponse {
+  InstallmentPlan plan = 10;
+}
+
+message LinkableTransfer {
+  string transaction_id = 10;
+  string occurred_on = 20;
+  string from_account_id = 30;
+  int64 amount_minor = 40;
+  int64 allocated_minor = 50;
+  int64 unallocated_minor = 60;
+  string note = 70;
+}
+message ListLinkableTransfersRequest {
+  string workspace_id = 10;
+  string plan_id = 20;
+}
+message ListLinkableTransfersResponse {
+  repeated LinkableTransfer transfers = 10;
+}
+
+message PreviewInstallmentSettlementRequest {
+  string workspace_id = 10;
+  string plan_id = 20;
+  string settled_on = 30;
+}
+message PreviewInstallmentSettlementResponse {
+  int64 remaining_principal_minor = 10;
+  // Interest of the periods not charged yet (what an early settlement can still save).
+  int64 remaining_future_interest_minor = 20;
+  int32 open_period_count = 30;
+  // Charged and not paid (information; already on the card).
+  int64 charged_unpaid_minor = 40;
+}
+
+message SettlementPayment {
+  // The account the money comes from.
+  string funding_account_id = 10;
+  string paid_on = 20;
+  string note = 30;
+}
+message SettleInstallmentPlanRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string plan_id = 30;
+  string settled_on = 40;
+  // 0 = the whole remaining principal; less leaves principal_waived (the ledger is not adjusted).
+  int64 principal_settled_minor = 50;
+  // What the bank still charges as interest (an expense on the card).
+  int64 interest_billed_minor = 60;
+  // Interest forgiven (recorded, posts nothing); at most the remaining future interest.
+  int64 interest_waived_minor = 70;
+  int64 settlement_fee_minor = 80;
+  // CHARGED_TO_CARD or PAID_FROM_BANK.
+  InstallmentFeeTreatment settlement_fee_treatment = 90;
+  // The total the bank demands: must equal principal_settled + interest_billed + settlement_fee.
+  int64 actual_settlement_minor = 100;
+  oneof payment {
+    SettlementPayment create = 110;
+    string existing_transaction_id = 120;
+  }
+  string category_id = 130;
+}
+message SettleInstallmentPlanResponse {
+  InstallmentPlan plan = 10;
+  InstallmentSettlement settlement = 20;
+  bool replayed = 30;
+}
+
+message UndoInstallmentSettlementRequest {
+  string workspace_id = 10;
+  string plan_id = 20;
+}
+message UndoInstallmentSettlementResponse {
+  InstallmentPlan plan = 10;
+  bool already_applied = 20;
 }
