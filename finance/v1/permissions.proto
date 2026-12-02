@@ -19,6 +19,14 @@ option (authz.v1.permissions) = {
     {
       name: "finance:settings:write"
       description: "Change the settings of a finance workspace (currency)"
+    },
+    {
+      name: "finance:system:write"
+      description: "Manage the system categories that every workspace shares (add, rename, restyle, retire)"
+    },
+    {
+      name: "finance:event:read"
+      description: "Read the events of the transactions that another service keeps a record of (service role, internal)"
     }
   ]
 };

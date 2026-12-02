@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package billing.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/billing/v1;billingv1";
+// Every permission of the billing service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "billing:bill:read"
+      description: "See the bills, payments, reports and recurring templates of the workspaces the user belongs to"
+    },
+    {
+      name: "billing:bill:write"
+      description: "Create and change bills, record and void payments, adjust amounts"
+    },
+    {
+      name: "billing:template:write"
+      description: "Create and change recurring bill templates"
+    },
+    {
+      name: "billing:member:read"
+      description: "Ask how many bills a member owns (service role used by the workspace service)"
+    }
+  ]
+};

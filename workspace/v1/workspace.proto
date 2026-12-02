@@ -115,6 +115,41 @@ service WorkspaceService {
       any_of: ["workspace:workspace:write"]
     };
   }
+
+  // GetWorkspaceLimits returns the most family workspaces a user may be in: the value set for everybody and the one the
+  // service starts with. Permission: workspace:limits:read.
+  rpc GetWorkspaceLimits(GetWorkspaceLimitsRequest) returns (GetWorkspaceLimitsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:limits:read"]
+    };
+  }
+  // SetWorkspaceLimits sets the limit for everybody (0 removes it: the value the service starts with applies). A lower
+  // limit never removes a workspace a user is already in; it only stops the next one. Permission: workspace:limits:write.
+  rpc SetWorkspaceLimits(SetWorkspaceLimitsRequest) returns (SetWorkspaceLimitsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:limits:write"]
+    };
+  }
+  // ListUserLimits lists the users that have a limit of their own. Permission: workspace:limits:read.
+  rpc ListUserLimits(ListUserLimitsRequest) returns (ListUserLimitsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:limits:read"]
+    };
+  }
+  // GetUserLimit returns the family workspaces a user is in, the limit set for them and the limit in effect.
+  // Permission: workspace:limits:read.
+  rpc GetUserLimit(GetUserLimitRequest) returns (GetUserLimitResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:limits:read"]
+    };
+  }
+  // SetUserLimit sets the limit of one user (0 removes it: the limit for everybody applies). Permission:
+  // workspace:limits:write.
+  rpc SetUserLimit(SetUserLimitRequest) returns (SetUserLimitResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:limits:write"]
+    };
+  }
 }
 
 enum WorkspaceKind {
@@ -279,4 +314,62 @@ message AcceptInviteRequest {
 }
 message AcceptInviteResponse {
   Workspace workspace = 10;
+}
+
+message GetWorkspaceLimitsRequest {}
+message GetWorkspaceLimitsResponse {
+  // The limit set for everybody; 0 when none is set.
+  int32 max_families = 10;
+  // What applies while none is set (the start-up setting of the service).
+  int32 default_max_families = 20;
+  // The limit in effect for a user without a limit of their own.
+  int32 effective_max_families = 30;
+}
+
+message SetWorkspaceLimitsRequest {
+  // 1 to 100; 0 removes the limit for everybody.
+  int32 max_families = 10;
+}
+message SetWorkspaceLimitsResponse {
+  int32 max_families = 10;
+  int32 default_max_families = 20;
+  int32 effective_max_families = 30;
+}
+
+message UserLimit {
+  string user_id = 10;
+  string email = 20;
+  string name = 30;
+  // The limit set for this user; 0 when none.
+  int32 max_families = 40;
+  // The family workspaces the user is in now.
+  int32 used = 50;
+}
+
+message ListUserLimitsRequest {
+  int32 page_size = 10;
+  string page_token = 20;
+}
+message ListUserLimitsResponse {
+  repeated UserLimit limits = 10;
+  string next_page_token = 20;
+}
+
+message GetUserLimitRequest {
+  string user_id = 10;
+}
+message GetUserLimitResponse {
+  UserLimit limit = 10;
+  // The limit in effect: the one of the user, else the one for everybody, else the start-up setting.
+  int32 effective_max_families = 20;
+}
+
+message SetUserLimitRequest {
+  string user_id = 10;
+  // 1 to 100; 0 removes the limit of this user.
+  int32 max_families = 20;
+}
+message SetUserLimitResponse {
+  UserLimit limit = 10;
+  int32 effective_max_families = 20;
 }

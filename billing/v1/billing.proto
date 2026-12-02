@@ -1,0 +1,884 @@
+syntax = "proto3";
+
+package billing.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/billing/v1;billingv1";
+
+// BillingService keeps the bills of a workspace (money to pay and money to collect), the recurring templates that
+// generate them, the payments (linked to Finance transactions) and the adjustments of the amount owed.
+//
+// Codes are lowercase strings so that the stored value, the API and the web translation keys are the same:
+//   direction: payable | receivable          visibility: shared | personal
+//   discount kind: fixed | percent           recurrence unit: day | week | month | year
+//   status (derived): upcoming | due_today | overdue | partially_paid | settled | skipped | cancelled
+//   adjustment type: actual_billed | discount_percent | discount_fixed | surcharge | waiver | correction | reversal
+// Dates are YYYY-MM-DD. Errors carry a stable `reason` (see reasons.json of the service) and params.
+service BillingService {
+  // ListBills: Lists the bills the caller may see (personal bills only for their owner), filtered and sorted. Permission: billing:bill:read.
+  rpc ListBills(ListBillsRequest) returns (ListBillsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // GetBill: Returns one bill with its payments, adjustments, operations and what needs attention. Permission: billing:bill:read.
+  rpc GetBill(GetBillRequest) returns (GetBillResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // CreateBill: Creates a one-time bill. Permission: billing:bill:write.
+  rpc CreateBill(CreateBillRequest) returns (CreateBillResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // UpdateBillItems: Replaces the line items of a bill that has no payment and no operation in flight; the amount follows the new total through a correction. Permission: billing:bill:write.
+  rpc UpdateBillItems(UpdateBillItemsRequest) returns (UpdateBillItemsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // UpdateBill: Changes name, note, category, counterparty, assignee, dates and (by the owner) visibility; never the amount. Permission: billing:bill:write.
+  rpc UpdateBill(UpdateBillRequest) returns (UpdateBillResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // SkipBill: Skips or un-skips a period (no valid payment, no operation in flight). Permission: billing:bill:write.
+  rpc SkipBill(SkipBillRequest) returns (SkipBillResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // CancelBill: Cancels a bill with a reason; irreversible; no valid payment may remain. Permission: billing:bill:write.
+  rpc CancelBill(CancelBillRequest) returns (CancelBillResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // TransferBillOwner: Hands a shared bill to another member. Permission: billing:bill:write.
+  rpc TransferBillOwner(TransferBillOwnerRequest) returns (TransferBillOwnerResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // CountOwnedBills: How many shared bills and templates a member still owns (blocks leaving the workspace). Permission: billing:member:read.
+  rpc CountOwnedBills(CountOwnedBillsRequest) returns (CountOwnedBillsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:member:read"]
+    };
+  }
+  // RecordPayment: Records a payment (saga with Finance when an account is given), optionally with a payment-level discount. Permission: billing:bill:write.
+  rpc RecordPayment(RecordPaymentRequest) returns (RecordPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // VoidPayment: Voids a payment (and the Finance transaction) and reverses its discount. Permission: billing:bill:write.
+  rpc VoidPayment(VoidPaymentRequest) returns (VoidPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // ResolvePayment: Accepts or rejects a payment Finance restored but Bill could not take back by itself. Permission: billing:bill:write.
+  rpc ResolvePayment(ResolvePaymentRequest) returns (ResolvePaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // ListPayments: Lists the payments of a bill. Permission: billing:bill:read.
+  rpc ListPayments(ListPaymentsRequest) returns (ListPaymentsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // AdjustBill: Changes the obligation of a bill: actual billed amount, surcharge, waiver, correction, or a bill-level discount. Permission: billing:bill:write.
+  rpc AdjustBill(AdjustBillRequest) returns (AdjustBillResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // ReverseAdjustment: Reverses a bill-level adjustment once. Permission: billing:bill:write.
+  rpc ReverseAdjustment(ReverseAdjustmentRequest) returns (ReverseAdjustmentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+  // ListAdjustments: Lists the adjustments of a bill. Permission: billing:bill:read.
+  rpc ListAdjustments(ListAdjustmentsRequest) returns (ListAdjustmentsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // ListPaymentOperations: Lists payment operations, by status (needs attention: RECONCILIATION_REQUIRED, FAILED). Permission: billing:bill:read.
+  rpc ListPaymentOperations(ListPaymentOperationsRequest) returns (ListPaymentOperationsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // ListReviews: Lists the payments waiting for a decision and the operations to settle (the Needs attention list). Permission: billing:bill:read.
+  rpc ListReviews(ListReviewsRequest) returns (ListReviewsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // ListTemplates: Lists recurring templates. Permission: billing:bill:read.
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // GetTemplate: Returns one template. Permission: billing:bill:read.
+  rpc GetTemplate(GetTemplateRequest) returns (GetTemplateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // CreateTemplate: Creates a recurring template. Permission: billing:template:write.
+  rpc CreateTemplate(CreateTemplateRequest) returns (CreateTemplateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:template:write"]
+    };
+  }
+  // UpdateTemplate: Changes a template; open periods change only with reprice_open_instances. Permission: billing:template:write.
+  rpc UpdateTemplate(UpdateTemplateRequest) returns (UpdateTemplateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:template:write"]
+    };
+  }
+  // PauseTemplate: Stops generating periods. Permission: billing:template:write.
+  rpc PauseTemplate(PauseTemplateRequest) returns (PauseTemplateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:template:write"]
+    };
+  }
+  // ResumeTemplate: Resumes generating periods from today (no catch-up for the pause). Permission: billing:template:write.
+  rpc ResumeTemplate(ResumeTemplateRequest) returns (ResumeTemplateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:template:write"]
+    };
+  }
+  // EndTemplate: Ends a template; periods already generated stay. Permission: billing:template:write.
+  rpc EndTemplate(EndTemplateRequest) returns (EndTemplateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:template:write"]
+    };
+  }
+  // TransferTemplateOwner: Hands a shared template to another member. Permission: billing:template:write.
+  rpc TransferTemplateOwner(TransferTemplateOwnerRequest) returns (TransferTemplateOwnerResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:template:write"]
+    };
+  }
+  // GetOverview: Totals of a month, PAYABLE and RECEIVABLE apart, per currency. Permission: billing:bill:read.
+  rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // ListActivity: Recent activity of the bills the caller may see. Permission: billing:bill:read.
+  rpc ListActivity(ListActivityRequest) returns (ListActivityResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // GetReport: Monthly report: paid vs unpaid, by category, recurring vs one-time, trend, by member, discounts. Permission: billing:bill:read.
+  rpc GetReport(GetReportRequest) returns (GetReportResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // StreamEvents is the realtime channel of a workspace: the first message is `ready`, then one message per change
+  // made by any device, member or background job (`entity` says what changed, a hint only: no data travels, the client
+  // reads again through the normal calls) and a heartbeat every 25 seconds. The client reconnects when the stream ends
+  // and reads again after `ready`, since messages are not kept while it is disconnected. Permission: billing:bill:read.
+  rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // GetSettings: Workspace settings of billing (time zone, notifications). Permission: billing:bill:read.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:read"]
+    };
+  }
+  // UpdateSettings: Changes the time zone and the notification switches (the switches: owner or admin of the workspace
+  // only). Permission: billing:bill:write.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:bill:write"]
+    };
+  }
+}
+
+message Money {
+  string currency = 10;
+  int64 amount_minor = 20;
+}
+
+message Discount {
+  // fixed | percent
+  string kind = 10;
+  // fixed: minor units; percent: basis points 1..9999.
+  int64 value = 20;
+}
+
+// A line item of a bill or a template, in the order of the list. The client sends unit_amount_minor and quantity
+// (0 = 1); the server computes amount_minor = unit * quantity and ignores what was sent.
+message LineItem {
+  string id = 10;
+  string name = 20;
+  int64 unit_amount_minor = 30;
+  int32 quantity = 40;
+  int64 amount_minor = 50;
+  string finance_category_id = 60;
+}
+
+message Bill {
+  string id = 10;
+  string template_id = 20;
+  string period_on = 30;
+  string direction = 40;
+  string name = 50;
+  string note = 60;
+  string finance_category_id = 70;
+  string counterparty = 80;
+  string visibility = 90;
+  string owner_id = 100;
+  string assignee_id = 110;
+  string currency = 120;
+  int64 expected_minor = 130;
+  // The obligation after every adjustment.
+  int64 amount_minor = 140;
+  int64 paid_minor = 150;
+  // amount - paid - what operations in flight hold.
+  int64 remaining_minor = 160;
+  string issued_on = 170;
+  string due_on = 180;
+  // active | skipped | cancelled (the stored decision).
+  string lifecycle = 190;
+  // The derived display status.
+  string status = 200;
+  // True when a waiver took the amount to zero.
+  bool waived = 210;
+  // The sum of the discounts in force, for display only.
+  int64 discount_minor = 220;
+  int64 needs_attention_count = 230;
+  int64 version = 240;
+  google.protobuf.Timestamp created_at = 250;
+  string cancel_reason = 260;
+  bool can_write = 270;
+  // The line items (GetBill, create and update only; a list carries item_count).
+  repeated LineItem items = 280;
+  int32 item_count = 290;
+}
+
+message Payment {
+  string id = 10;
+  string bill_id = 20;
+  int64 amount_minor = 30;
+  string paid_on = 40;
+  string method = 50;
+  string reference = 60;
+  string account_id = 70;
+  string finance_transaction_id = 80;
+  // valid | voided
+  string state = 90;
+  // user | finance_voided
+  string void_reason = 100;
+  // over_amount | currency_mismatch | account_mismatch | amount_mismatch | source_mismatch | transaction_missing | discount_conflict
+  string review_reason = 110;
+  string operation_id = 120;
+  string created_by = 130;
+  google.protobuf.Timestamp created_at = 140;
+  int64 discount_minor = 150;
+}
+
+message Adjustment {
+  string id = 10;
+  string bill_id = 20;
+  string adjustment_type = 30;
+  string payment_id = 40;
+  string reverses_adjustment_id = 50;
+  int64 old_amount_minor = 60;
+  int64 new_amount_minor = 70;
+  int64 delta_minor = 80;
+  // user | template_default | template_reprice | payment | system
+  string origin = 90;
+  bool provisional = 100;
+  google.protobuf.Timestamp superseded_at = 110;
+  int64 percent_bp = 120;
+  string reason = 130;
+  string created_by = 140;
+  google.protobuf.Timestamp created_at = 150;
+  // true when a reversal already cancels it.
+  bool reversed = 160;
+}
+
+message PaymentOperation {
+  string id = 10;
+  string bill_id = 20;
+  string payment_id = 30;
+  int64 amount_minor = 40;
+  Discount discount = 50;
+  int64 discount_minor = 60;
+  // PENDING | FINANCE_POSTED | COMPLETED | FAILED | RECONCILIATION_REQUIRED
+  string status = 70;
+  string error = 80;
+  string error_reason = 90;
+  string finance_transaction_id = 100;
+  string created_by = 110;
+  google.protobuf.Timestamp created_at = 120;
+  google.protobuf.Timestamp updated_at = 130;
+}
+
+message Recurrence {
+  // day | week | month | year
+  string unit = 10;
+  int32 every = 20;
+  // 0 = Sunday .. 6
+  int32 day_of_week = 30;
+  int32 day_of_month = 40;
+  int32 month = 50;
+  string anchor_on = 60;
+}
+
+message Template {
+  string id = 10;
+  string direction = 20;
+  string name = 30;
+  string finance_category_id = 40;
+  string counterparty = 50;
+  string visibility = 60;
+  string owner_id = 70;
+  string assignee_id = 80;
+  string default_account_id = 90;
+  string currency = 100;
+  int64 amount_minor = 110;
+  Discount default_discount = 120;
+  Recurrence recurrence = 130;
+  string start_on = 140;
+  string end_on = 150;
+  // active | paused | ended
+  string status = 160;
+  string generated_through = 170;
+  string resume_from = 180;
+  int64 version = 190;
+  string note = 200;
+  bool can_write = 210;
+  repeated LineItem items = 220;
+}
+
+// ---- bills ----
+message ListBillsRequest {
+  string workspace_id = 10;
+  // all | upcoming | due_today | overdue | paid | unpaid
+  string tab = 20;
+  string query = 30;
+  string finance_category_id = 40;
+  string member_id = 50;
+  // YYYY-MM: the month of due_on.
+  string month = 60;
+  string direction = 70;
+  // due_on | amount
+  string sort = 80;
+  // 1 = descending (an int32: a query string has no bool).
+  int32 descending = 90;
+  string template_id = 100;
+  int32 page_size = 110;
+  string page_token = 120;
+}
+message ListBillsResponse {
+  repeated Bill bills = 10;
+  string next_page_token = 20;
+}
+
+message GetBillRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+}
+message GetBillResponse {
+  Bill bill = 10;
+  repeated Payment payments = 20;
+  repeated Adjustment adjustments = 30;
+  repeated PaymentOperation operations = 40;
+}
+
+message CreateBillRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string direction = 30;
+  string name = 40;
+  string note = 50;
+  string finance_category_id = 60;
+  string counterparty = 70;
+  string visibility = 80;
+  string assignee_id = 90;
+  string currency = 100;
+  int64 amount_minor = 110;
+  string issued_on = 120;
+  string due_on = 130;
+  // With items the amount is their total (amount_minor, when sent, must equal it).
+  repeated LineItem items = 140;
+}
+message CreateBillResponse {
+  Bill bill = 10;
+  bool replayed = 20;
+}
+
+message UpdateBillRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string name = 50;
+  string note = 60;
+  string finance_category_id = 70;
+  string counterparty = 80;
+  string assignee_id = 90;
+  string issued_on = 100;
+  string due_on = 110;
+  // Empty = unchanged; only the owner changes it.
+  string visibility = 120;
+}
+message UpdateBillResponse {
+  Bill bill = 10;
+}
+
+message UpdateBillItemsRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  repeated LineItem items = 50;
+}
+message UpdateBillItemsResponse {
+  Bill bill = 10;
+}
+
+message SkipBillRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  // false = skip, true = back to active.
+  bool undo = 50;
+}
+message SkipBillResponse {
+  Bill bill = 10;
+}
+
+message CancelBillRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string reason = 50;
+}
+message CancelBillResponse {
+  Bill bill = 10;
+}
+
+message TransferBillOwnerRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string new_owner_id = 50;
+}
+message TransferBillOwnerResponse {
+  Bill bill = 10;
+}
+
+message CountOwnedBillsRequest {
+  string workspace_id = 10;
+  string user_id = 20;
+}
+message CountOwnedBillsResponse {
+  int64 shared_bills = 10;
+  int64 shared_templates = 20;
+}
+
+// ---- payments ----
+message RecordPaymentRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  string idempotency_key = 30;
+  int64 amount_minor = 40;
+  string paid_on = 50;
+  string method = 60;
+  string reference = 70;
+  // Empty = not linked to a Finance account.
+  string account_id = 80;
+  Discount discount = 90;
+  string note = 100;
+}
+message RecordPaymentResponse {
+  PaymentOperation operation = 10;
+  Payment payment = 20;
+  Bill bill = 30;
+  bool replayed = 40;
+}
+
+message VoidPaymentRequest {
+  string workspace_id = 10;
+  string payment_id = 20;
+  string idempotency_key = 30;
+  string reason = 40;
+}
+message VoidPaymentResponse {
+  Payment payment = 10;
+  Bill bill = 20;
+}
+
+message ResolvePaymentRequest {
+  string workspace_id = 10;
+  string payment_id = 20;
+  string idempotency_key = 30;
+  // accept | reject
+  string decision = 40;
+}
+message ResolvePaymentResponse {
+  Payment payment = 10;
+  Bill bill = 20;
+}
+
+message ListPaymentsRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+}
+message ListPaymentsResponse {
+  repeated Payment payments = 10;
+}
+
+// ---- adjustments ----
+message AdjustBillRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string reason = 50;
+  // Replaces (reverses, then applies the new one) this bill-level discount or surcharge.
+  string replaces_adjustment_id = 60;
+  oneof change {
+    SetAmount set_amount = 70;
+    DiscountPercent discount_percent = 80;
+    DiscountFixed discount_fixed = 90;
+  }
+}
+message SetAmount {
+  // actual_billed | surcharge | waiver | correction
+  string adjustment_type = 10;
+  int64 new_amount_minor = 20;
+}
+message DiscountPercent {
+  // 1..9999 basis points of the current obligation.
+  int64 percent_bp = 10;
+}
+message DiscountFixed {
+  int64 amount_minor = 10;
+}
+message AdjustBillResponse {
+  Bill bill = 10;
+  Adjustment adjustment = 20;
+  bool replayed = 30;
+}
+
+message ReverseAdjustmentRequest {
+  string workspace_id = 10;
+  string adjustment_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string reason = 50;
+}
+message ReverseAdjustmentResponse {
+  Bill bill = 10;
+  Adjustment adjustment = 20;
+}
+
+message ListAdjustmentsRequest {
+  string workspace_id = 10;
+  string bill_id = 20;
+}
+message ListAdjustmentsResponse {
+  repeated Adjustment adjustments = 10;
+}
+
+message ListPaymentOperationsRequest {
+  string workspace_id = 10;
+  // Empty = RECONCILIATION_REQUIRED and FAILED.
+  string status = 20;
+  string bill_id = 30;
+}
+message ListPaymentOperationsResponse {
+  repeated PaymentOperation operations = 10;
+}
+
+message ListReviewsRequest {
+  string workspace_id = 10;
+}
+message ReviewItem {
+  Bill bill = 10;
+  Payment payment = 20;
+  PaymentOperation operation = 30;
+}
+message ListReviewsResponse {
+  repeated ReviewItem items = 10;
+}
+
+// ---- templates ----
+message ListTemplatesRequest {
+  string workspace_id = 10;
+  string status = 20;
+}
+message ListTemplatesResponse {
+  repeated Template templates = 10;
+}
+
+message GetTemplateRequest {
+  string workspace_id = 10;
+  string template_id = 20;
+}
+message GetTemplateResponse {
+  Template template = 10;
+}
+
+message CreateTemplateRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string direction = 30;
+  string name = 40;
+  string note = 50;
+  string finance_category_id = 60;
+  string counterparty = 70;
+  string visibility = 80;
+  string assignee_id = 90;
+  string default_account_id = 100;
+  string currency = 110;
+  int64 amount_minor = 120;
+  Discount default_discount = 130;
+  Recurrence recurrence = 140;
+  string start_on = 150;
+  string end_on = 160;
+  // With items the amount is their total.
+  repeated LineItem items = 170;
+}
+message CreateTemplateResponse {
+  Template template = 10;
+  bool replayed = 20;
+}
+
+message UpdateTemplateRequest {
+  string workspace_id = 10;
+  string template_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string name = 50;
+  string note = 60;
+  string finance_category_id = 70;
+  string counterparty = 80;
+  string assignee_id = 90;
+  string default_account_id = 100;
+  int64 amount_minor = 110;
+  Discount default_discount = 120;
+  // Absent = unchanged.
+  Recurrence recurrence = 130;
+  string end_on = 140;
+  bool clear_end_on = 150;
+  bool clear_default_discount = 160;
+  // Cancel the future periods with no payment and generate them again by the new rule and amount.
+  bool regenerate_future = 170;
+  // Re-price the open periods nobody touched.
+  bool reprice_open_instances = 180;
+  // Only look: return what would change without writing.
+  bool preview = 190;
+  // Replace the items by items (proto3 cannot tell absent from empty); the amount becomes their total. Empty items with
+  // replace_items drops them and keeps amount_minor.
+  repeated LineItem items = 200;
+  bool replace_items = 210;
+}
+message RepriceResult {
+  string bill_id = 10;
+  string period_on = 20;
+  bool applied = 30;
+  // has_payment | operation_in_flight | adjusted_by_hand | not_active
+  string skipped_reason = 40;
+  int64 old_amount_minor = 50;
+  int64 new_amount_minor = 60;
+}
+message UpdateTemplateResponse {
+  Template template = 10;
+  repeated RepriceResult reprice = 20;
+  int32 cancelled_future = 30;
+}
+
+message PauseTemplateRequest {
+  string workspace_id = 10;
+  string template_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+}
+message PauseTemplateResponse {
+  Template template = 10;
+}
+message ResumeTemplateRequest {
+  string workspace_id = 10;
+  string template_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+}
+message ResumeTemplateResponse {
+  Template template = 10;
+}
+message EndTemplateRequest {
+  string workspace_id = 10;
+  string template_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+}
+message EndTemplateResponse {
+  Template template = 10;
+}
+message TransferTemplateOwnerRequest {
+  string workspace_id = 10;
+  string template_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  string new_owner_id = 50;
+}
+message TransferTemplateOwnerResponse {
+  Template template = 10;
+}
+
+// ---- overview, activity, report ----
+message SideTotals {
+  string currency = 10;
+  // Net obligation of the month, paid, remaining and overdue (minor units).
+  int64 total_minor = 20;
+  int64 paid_minor = 30;
+  int64 remaining_minor = 40;
+  int64 overdue_minor = 50;
+  int64 bill_count = 60;
+}
+message GetOverviewRequest {
+  string workspace_id = 10;
+  // YYYY-MM; empty = the current month in the workspace time zone.
+  string month = 20;
+}
+message GetOverviewResponse {
+  string month = 10;
+  repeated SideTotals payable = 20;
+  repeated SideTotals receivable = 30;
+  repeated Bill upcoming = 40;
+  int64 needs_attention_count = 50;
+  string today = 60;
+}
+
+message ListActivityRequest {
+  string workspace_id = 10;
+  int32 limit = 20;
+}
+message ActivityItem {
+  string id = 10;
+  string bill_id = 20;
+  string bill_name = 30;
+  string actor_id = 40;
+  // an audit action code
+  string action = 50;
+  google.protobuf.Timestamp at = 60;
+  string detail_json = 70;
+}
+message ListActivityResponse {
+  repeated ActivityItem items = 10;
+}
+
+message GetReportRequest {
+  string workspace_id = 10;
+  string month = 20;
+  // How many months the trend covers, 1..24.
+  int32 trend_months = 30;
+}
+message CategoryTotal {
+  // Empty = no category ("other").
+  string finance_category_id = 10;
+  string direction = 20;
+  string currency = 30;
+  int64 total_minor = 40;
+  int64 paid_minor = 50;
+}
+message TrendPoint {
+  string month = 10;
+  string direction = 20;
+  string currency = 30;
+  int64 total_minor = 40;
+  int64 paid_minor = 50;
+}
+message MemberTotal {
+  string user_id = 10;
+  string direction = 20;
+  string currency = 30;
+  int64 total_minor = 40;
+  int64 paid_minor = 50;
+}
+message KindTotal {
+  // recurring | one_time
+  string kind = 10;
+  string direction = 20;
+  string currency = 30;
+  int64 total_minor = 40;
+}
+message DiscountTotal {
+  string direction = 10;
+  string currency = 20;
+  int64 discount_minor = 30;
+}
+message GetReportResponse {
+  string month = 10;
+  repeated SideTotals payable = 20;
+  repeated SideTotals receivable = 30;
+  repeated CategoryTotal by_category = 40;
+  repeated KindTotal by_kind = 50;
+  repeated TrendPoint trend = 60;
+  repeated MemberTotal by_member = 70;
+  repeated DiscountTotal discounts = 80;
+}
+
+// Which notifications the workspace sends (off = never sent). The user's own preferences per category are courier's.
+message NotificationSettings {
+  bool due = 10; // bill.due_soon, due_today, overdue and partially_paid reminders
+  bool assignment = 20; // a bill or template was given or handed to a member
+  bool review = 30; // a payment needs a decision: restored but not matching, removed in Finance, failed or abandoned
+}
+message Settings {
+  string timezone = 10;
+  NotificationSettings notifications = 20;
+}
+message GetSettingsRequest {
+  string workspace_id = 10;
+}
+message GetSettingsResponse {
+  Settings settings = 10;
+}
+message UpdateSettingsRequest {
+  string workspace_id = 10;
+  string timezone = 20;
+  // Absent: the switches are not changed.
+  NotificationSettings notifications = 30;
+}
+message UpdateSettingsResponse {
+  Settings settings = 10;
+}
+message StreamEventsRequest {
+  string workspace_id = 10;
+}
+message StreamEventsResponse {
+  // The stream is open and subscribed: read the data again (the first message, and after every reconnect).
+  bool ready = 10;
+  bool heartbeat = 20;
+  // What changed: bills | templates | settings. Empty for ready and heartbeat.
+  string entity = 30;
+}
