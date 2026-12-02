@@ -1,0 +1,191 @@
+syntax = "proto3";
+
+package calendar.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/calendar/v1;calendarv1";
+
+// CalendarService keeps the days off of each country (public holidays, bridge days and the Saturdays worked to make
+// up for them) and answers which days are working days. It is shared: any app asks it, none owns it. Dates are
+// YYYY-MM-DD strings, a calendar date without a zone.
+service CalendarService {
+  // ListCountries lists the countries that have a calendar. Permission: calendar:day:read.
+  rpc ListCountries(ListCountriesRequest) returns (ListCountriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:read"]
+    };
+  }
+  // PutCountry adds a country or changes its name and weekly days off. Permission: calendar:country:write.
+  rpc PutCountry(PutCountryRequest) returns (PutCountryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:country:write"]
+    };
+  }
+  // ListDays lists the holidays and make-up days of a country from from to to (inclusive). Permission:
+  // calendar:day:read.
+  rpc ListDays(ListDaysRequest) returns (ListDaysResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:read"]
+    };
+  }
+  // PutDay creates or replaces the entry of one date (one entry per country and date). Permission: calendar:day:write.
+  rpc PutDay(PutDayRequest) returns (PutDayResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:write"]
+    };
+  }
+  // DeleteDay removes the entry of one date; the date goes back to the weekly rule. Permission: calendar:day:write.
+  rpc DeleteDay(DeleteDayRequest) returns (DeleteDayResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:write"]
+    };
+  }
+  // ImportDays replaces the entries of the dates it lists (all or nothing). Permission: calendar:day:write.
+  rpc ImportDays(ImportDaysRequest) returns (ImportDaysResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:write"]
+    };
+  }
+  // CopyYear copies the holidays of one year to another as a starting point; the dates that already have an entry in
+  // the target year are kept. Permission: calendar:day:write.
+  rpc CopyYear(CopyYearRequest) returns (CopyYearResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:write"]
+    };
+  }
+  // ListNonWorkingDays lists every day off from from to to (weekly days off and holidays, minus make-up working
+  // days): the form an app uses to decide a date locally. Permission: calendar:day:read.
+  rpc ListNonWorkingDays(ListNonWorkingDaysRequest) returns (ListNonWorkingDaysResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:read"]
+    };
+  }
+  // NextBusinessDay returns the first working day on or after a date. Permission: calendar:day:read.
+  rpc NextBusinessDay(NextBusinessDayRequest) returns (NextBusinessDayResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:read"]
+    };
+  }
+  // GetCoverage tells which years have at least one entry, so an admin sees what is still to be entered.
+  // Permission: calendar:day:read.
+  rpc GetCoverage(GetCoverageRequest) returns (GetCoverageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["calendar:day:read"]
+    };
+  }
+}
+
+message Country {
+  // ISO 3166-1 alpha-2, upper case.
+  string country = 1;
+  string name = 2;
+  // Bitmask of the weekly days off: bit n is the weekday n (Sunday 0 ... Saturday 6). Saturday + Sunday = 65.
+  int32 weekend_days = 3;
+}
+
+enum DayKind {
+  DAY_KIND_UNSPECIFIED = 0;
+  // A day off that is not a weekly day off (public holiday, bridge day).
+  DAY_KIND_HOLIDAY = 1;
+  // A working day that would be a weekly day off (a Saturday worked to make up for a bridge day).
+  DAY_KIND_WORKDAY = 2;
+}
+
+message Day {
+  string country = 1;
+  // YYYY-MM-DD
+  string day = 2;
+  DayKind kind = 3;
+  string name = 4;
+}
+
+message ListCountriesRequest {}
+message ListCountriesResponse {
+  repeated Country countries = 1;
+}
+
+message PutCountryRequest {
+  // ISO 3166-1 alpha-2 (the path of the route).
+  string country = 1;
+  // Empty: the English name of the country.
+  string name = 2;
+  // Bitmask of the weekly days off, 1 to 127.
+  int32 weekend_days = 3;
+}
+message PutCountryResponse {
+  Country country = 1;
+}
+
+message ListDaysRequest {
+  string country = 1;
+  // YYYY-MM-DD, inclusive; at most 3 years apart.
+  string from = 2;
+  string to = 3;
+}
+message ListDaysResponse {
+  repeated Day days = 1;
+}
+
+message PutDayRequest {
+  string country = 1;
+  // YYYY-MM-DD
+  string day = 2;
+  DayKind kind = 3;
+  string name = 4;
+}
+message PutDayResponse {
+  Day day = 1;
+}
+
+message DeleteDayRequest {
+  string country = 1;
+  string day = 2;
+}
+message DeleteDayResponse {}
+
+message ImportDaysRequest {
+  string country = 1;
+  // At most 1000 entries.
+  repeated Day days = 2;
+}
+message ImportDaysResponse {
+  int32 imported = 1;
+}
+
+message CopyYearRequest {
+  string country = 1;
+  int32 from_year = 2;
+  int32 to_year = 3;
+}
+message CopyYearResponse {
+  int32 copied = 1;
+}
+
+message ListNonWorkingDaysRequest {
+  string country = 1;
+  string from = 2;
+  string to = 3;
+}
+message ListNonWorkingDaysResponse {
+  // YYYY-MM-DD
+  repeated string days = 1;
+  // False when the range includes a year without any entry: the weekly rule is all the answer knows.
+  bool complete = 2;
+}
+
+message NextBusinessDayRequest {
+  string country = 1;
+  string day = 2;
+}
+message NextBusinessDayResponse {
+  string day = 1;
+  bool complete = 2;
+}
+
+message GetCoverageRequest {
+  string country = 1;
+}
+message GetCoverageResponse {
+  repeated int32 years = 1;
+}

@@ -15,6 +15,14 @@ option (authz.v1.permissions) = {
     {
       name: "workspace:workspace:write"
       description: "Create workspaces, invite and manage members, accept invitations"
+    },
+    {
+      name: "workspace:limits:read"
+      description: "See how many workspaces a user may be in: the limit for everybody and the limits of single users"
+    },
+    {
+      name: "workspace:limits:write"
+      description: "Change how many workspaces a user may be in, for everybody and for single users"
     }
   ]
 };

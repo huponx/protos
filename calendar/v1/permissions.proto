@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package calendar.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/calendar/v1;calendarv1";
+// Every permission of the calendar service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "calendar:day:read"
+      description: "See the days off of a country (needed by every app that moves a date to a working day)"
+    },
+    {
+      name: "calendar:day:write"
+      description: "Add, change and delete the holidays and make-up working days of a country, import and copy a year"
+    },
+    {
+      name: "calendar:country:write"
+      description: "Add a country to the calendar and set its weekly days off"
+    }
+  ]
+};

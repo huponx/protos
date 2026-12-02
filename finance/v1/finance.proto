@@ -53,6 +53,32 @@ service FinanceService {
       any_of: ["finance:ledger:read"]
     };
   }
+  // ListSystemCategories lists the system categories every workspace shares. Permission: finance:system:write.
+  rpc ListSystemCategories(ListSystemCategoriesRequest) returns (ListSystemCategoriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:system:write"]
+    };
+  }
+  // PutSystemCategory creates a system category (version 0) or changes one by its key. A protected one keeps its
+  // kind. Permission: finance:system:write.
+  rpc PutSystemCategory(PutSystemCategoryRequest) returns (PutSystemCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:system:write"]
+    };
+  }
+  // ArchiveSystemCategory retires a system category (not a protected one). Idempotent by state. Permission:
+  // finance:system:write.
+  rpc ArchiveSystemCategory(ArchiveSystemCategoryRequest) returns (ArchiveSystemCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:system:write"]
+    };
+  }
+  // RestoreSystemCategory brings a retired system category back. Idempotent by state. Permission: finance:system:write.
+  rpc RestoreSystemCategory(RestoreSystemCategoryRequest) returns (RestoreSystemCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:system:write"]
+    };
+  }
   // ListTransactions lists transactions of the accounts the caller can access, filtered, newest first. Permission: finance:ledger:read.
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse) {
     option (authz.v1.rule) = {
@@ -262,6 +288,21 @@ service FinanceService {
       any_of: ["finance:ledger:write"]
     };
   }
+  // ListTransactionEvents lists what happened to the transactions that have a source (created, voided, restored), in
+  // id order after after_id. Internal (no gateway route): the service role finance_event_reader of the services that
+  // keep a record of those transactions. Permission: finance:event:read.
+  rpc ListTransactionEvents(ListTransactionEventsRequest) returns (ListTransactionEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:event:read"]
+    };
+  }
+  // ListTransactionsBySource returns the current state of the transactions of the given sources, for reconciliation.
+  // Internal, same permission as ListTransactionEvents.
+  rpc ListTransactionsBySource(ListTransactionsBySourceRequest) returns (ListTransactionsBySourceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:event:read"]
+    };
+  }
   // DeleteTransaction voids a transaction (idempotent by state). Permission: finance:ledger:write.
   rpc DeleteTransaction(DeleteTransactionRequest) returns (DeleteTransactionResponse) {
     option (authz.v1.rule) = {
@@ -414,6 +455,24 @@ service FinanceService {
   }
   // WithdrawSavings releases money allocated on an account back to it; it moves no money. Needs idempotency_key. Permission: finance:ledger:write.
   rpc WithdrawSavings(WithdrawSavingsRequest) returns (WithdrawSavingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // UseSavings links an expense, a transfer or a debt payment that exists to a goal: the goal gives that much of its money to it. It moves no money and posts no ledger entry. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc UseSavings(UseSavingsRequest) returns (UseSavingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // MarkSavingsGoalUsed confirms the goal did its job; release_unused gives back what it still holds. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc MarkSavingsGoalUsed(MarkSavingsGoalUsedRequest) returns (MarkSavingsGoalUsedResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ReopenSavingsGoal takes a goal back from used (idempotent by state). Permission: finance:ledger:write.
+  rpc ReopenSavingsGoal(ReopenSavingsGoalRequest) returns (ReopenSavingsGoalResponse) {
     option (authz.v1.rule) = {
       any_of: ["finance:ledger:write"]
     };
@@ -653,8 +712,32 @@ message Category {
   int64 version = 70;
   // Stable key of a category every workspace starts with (food, transfer_fee...); empty for a user's own.
   string system_key = 80;
-  // Names per language (lowercase two-letter code), written by users; name is the default and the fallback.
+  // Names per language (lowercase two-letter code), written by users; name is the default and the fallback. For a
+  // system category (system_key set) they are the names this workspace gave it.
   map<string, string> names = 90;
+  // A system category: shared by every workspace, kept by an administrator. A workspace can hide it and name it per
+  // language, nothing else. These are the names the administrator gave it (names above override them).
+  map<string, string> system_names = 100;
+  // A system category the server needs (transfer fee, loan interest...): a workspace cannot hide or merge it.
+  bool protected = 110;
+}
+
+// A system category as the administrator sees it.
+message SystemCategory {
+  string id = 10;
+  // Stable key; fixed once created.
+  string key = 20;
+  CategoryKind kind = 30;
+  string name = 40;
+  string icon = 50;
+  string colour = 60;
+  map<string, string> names = 70;
+  int32 position = 80;
+  // The server finds it by its key (transfer fee, loan interest...): it cannot be retired.
+  bool protected = 90;
+  // Retired: no workspace can pick it for a new transaction, history keeps showing it.
+  bool archived = 100;
+  int64 version = 110;
 }
 
 message Split {
@@ -700,6 +783,17 @@ message Transaction {
   TransactionStatus status = 250;
   // When a planned transaction was completed (empty otherwise).
   google.protobuf.Timestamp completed_at = 260;
+  // The goals whose money this expense or transfer uses.
+  repeated SavingsUse savings_uses = 270;
+  // What created the transaction outside finance (a bill payment); immutable. Unset for a transaction typed in finance.
+  TransactionSource source = 280;
+}
+
+// TransactionSource links a transaction to the record of another service that caused it (type BILL_PAYMENT, id the
+// uuid of the bill payment). One active transaction per (workspace, type, id).
+message TransactionSource {
+  string type = 10;
+  string id = 20;
 }
 
 message LedgerEntry {
@@ -776,6 +870,8 @@ message DebtPayment {
   string note = 110;
   bool voided = 120;
   int64 version = 130;
+  // The goals whose money this payment uses.
+  repeated SavingsUse savings_uses = 140;
 }
 
 // ---- accounts ----
@@ -927,6 +1023,41 @@ message DeleteAccountRequest {
 message DeleteAccountResponse {}
 
 // ---- categories ----
+
+message ListSystemCategoriesRequest {}
+message ListSystemCategoriesResponse {
+  repeated SystemCategory categories = 10;
+}
+message PutSystemCategoryRequest {
+  // [a-z][a-z0-9_]{1,31}
+  string key = 10;
+  // Needed to create; ignored for an existing one (a category never changes kind).
+  CategoryKind kind = 20;
+  string name = 30;
+  string icon = 40;
+  string colour = 50;
+  map<string, string> names = 60;
+  int32 position = 70;
+  // 0 creates (the key must be new); otherwise the version being changed.
+  int64 expected_version = 80;
+}
+message PutSystemCategoryResponse {
+  SystemCategory category = 10;
+}
+message ArchiveSystemCategoryRequest {
+  string key = 10;
+}
+message ArchiveSystemCategoryResponse {
+  SystemCategory category = 10;
+  bool already_applied = 20;
+}
+message RestoreSystemCategoryRequest {
+  string key = 10;
+}
+message RestoreSystemCategoryResponse {
+  SystemCategory category = 10;
+  bool already_applied = 20;
+}
 
 message ListCategoriesRequest {
   string workspace_id = 10;
@@ -1120,6 +1251,10 @@ message CreateTransactionRequest {
   string paid_by = 80;
   // One to 20 splits adding up to amount_minor.
   repeated Split splits = 90;
+  // Optional, expenses only: the money of a goal this expense uses.
+  SavingsUseInput savings_use = 100;
+  // Optional: the record of another service this transaction is the money of (see TransactionSource).
+  TransactionSource source = 110;
 }
 message CreateTransactionResponse {
   Transaction transaction = 10;
@@ -1224,6 +1359,8 @@ message CreateTransferRequest {
   string note = 70;
   string paid_by = 80;
   TransferFee fee = 90;
+  // Optional: the money of a goal this transfer uses.
+  SavingsUseInput savings_use = 100;
 }
 message CreateTransferResponse {
   Transaction transaction = 10;
@@ -1415,6 +1552,8 @@ message RecordDebtPaymentRequest {
   string interest_category_id = 90;
   string fee_category_id = 100;
   string note = 110;
+  // Optional, debts I owe only: the money of a goal this payment uses.
+  SavingsUseInput savings_use = 120;
 }
 message RecordDebtPaymentResponse {
   DebtPayment payment = 10;
@@ -1591,6 +1730,8 @@ message Settings {
   NotificationSettings notifications = 20;
   // IANA name; decides what "today" is for the workspace.
   string timezone = 30;
+  // ISO 3166-1 alpha-2: the country whose days off move an installment date (guessed from the time zone and the currency until chosen).
+  string country = 40;
 }
 message GetSettingsRequest {
   string workspace_id = 10;
@@ -1603,6 +1744,7 @@ message UpdateSettingsRequest {
   string currency = 20; // empty = unchanged
   NotificationSettings notifications = 30; // absent = unchanged
   string timezone = 40; // empty = unchanged
+  string country = 50; // empty = unchanged
 }
 message UpdateSettingsResponse {
   Settings settings = 10;
@@ -1625,6 +1767,8 @@ enum SavingsStatus {
   SAVINGS_STATUS_ACTIVE = 1;
   SAVINGS_STATUS_COMPLETED = 2;
   SAVINGS_STATUS_ARCHIVED = 3;
+  // The goal did its job: its money was spent, moved or used to pay a debt, and the person confirmed it.
+  SAVINGS_STATUS_USED = 4;
 }
 
 enum SavingsPace {
@@ -1640,6 +1784,10 @@ enum SavingsEntryKind {
   SAVINGS_ENTRY_KIND_UNSPECIFIED = 0;
   SAVINGS_ENTRY_KIND_CONTRIBUTION = 1;
   SAVINGS_ENTRY_KIND_WITHDRAWAL = 2;
+  // Money of the goal used by an expense, a transfer or a debt payment (see transaction_id / debt_payment_id).
+  SAVINGS_ENTRY_KIND_USE = 3;
+  // What a use gave back when its expense, transfer or payment was voided.
+  SAVINGS_ENTRY_KIND_UNUSE = 4;
 }
 
 // What a goal holds on one account. account_id is empty (and masked true) when the caller cannot see the account: the
@@ -1684,6 +1832,8 @@ message SavingsGoal {
   SavingsStatus status = 240;
   // Only for the one who can manage the goal.
   repeated AccessGrant grants = 250;
+  // Set when the goal is used (status USED).
+  google.protobuf.Timestamp used_at = 260;
 }
 
 message SavingsEntry {
@@ -1699,6 +1849,28 @@ message SavingsEntry {
   string note = 90;
   string created_by = 100;
   google.protobuf.Timestamp created_at = 110;
+  // USE / UNUSE: the expense or transfer, or the debt payment, that used the money (exactly one is set).
+  string transaction_id = 120;
+  string debt_payment_id = 130;
+  // The withdrawal made when the goal was marked as used, for the part that was not used.
+  bool closing = 140;
+}
+
+message SavingsUseInput {
+  string goal_id = 10;
+  // How much of the goal the expense, transfer or payment uses (at most what the goal holds on its account and what it costs).
+  int64 amount_minor = 20;
+  // Also mark the goal as used once it is recorded.
+  bool mark_used = 30;
+  // With mark_used: give back what the goal still holds (otherwise it keeps it).
+  bool release_unused = 40;
+}
+
+// What a goal gave to an expense, a transfer or a debt payment. goal_name is empty when the caller cannot see the goal.
+message SavingsUse {
+  string goal_id = 10;
+  string goal_name = 20;
+  int64 amount_minor = 30;
 }
 
 message SavingsMonth {
@@ -1725,17 +1897,39 @@ message SavingsReport {
   repeated SavingsEntry recent = 100;
 }
 
+// Which goals a list is about. Unspecified: the goals as they were before groups (every one, archived ones only with include_archived).
+enum SavingsGroup {
+  SAVINGS_GROUP_UNSPECIFIED = 0;
+  // Neither used nor archived (not paged).
+  SAVINGS_GROUP_ACTIVE = 1;
+  // Used and not archived, the one used last first (paged).
+  SAVINGS_GROUP_USED = 2;
+  // Archived, the one archived last first (paged).
+  SAVINGS_GROUP_ARCHIVED = 3;
+}
+
 message ListSavingsGoalsRequest {
   string workspace_id = 10;
-  // 1 = include the archived goals (an int32: a query string has no bool).
+  // 1 = include the archived goals (an int32: a query string has no bool). Ignored with a group.
   int32 include_archived = 20;
+  SavingsGroup group = 30;
+  // With the used or archived group only.
+  int32 page_size = 40;
+  string page_token = 50;
+  // 1 = leave out the goals that hold nothing (the used group: the rest was given back).
+  int32 hide_empty = 60;
 }
 message ListSavingsGoalsResponse {
   repeated SavingsGoal goals = 10;
-  // Allocated to the active goals, per currency.
+  // Allocated to the goals that are not archived, per currency (with a group: all of them, not only this page).
   repeated Money allocated = 20;
   // Today in the time zone of the workspace.
   string today = 30;
+  string next_page_token = 40;
+  // With a group: how many goals the caller sees that are used, used and holding nothing, and archived.
+  int32 used_count = 50;
+  int32 used_empty_count = 60;
+  int32 archived_count = 70;
 }
 
 message GetSavingsGoalRequest {
@@ -1843,6 +2037,43 @@ message WithdrawSavingsResponse {
   SavingsGoal goal = 10;
   SavingsEntry entry = 20;
   bool replayed = 30;
+}
+
+message UseSavingsRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string goal_id = 30;
+  // Exactly one: the expense or transfer, or the debt payment.
+  string transaction_id = 40;
+  string debt_payment_id = 50;
+  int64 amount_minor = 60;
+  bool mark_used = 70;
+  bool release_unused = 80;
+}
+message UseSavingsResponse {
+  SavingsGoal goal = 10;
+  SavingsEntry entry = 20;
+  bool replayed = 30;
+}
+
+message MarkSavingsGoalUsedRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string goal_id = 30;
+  bool release_unused = 40;
+}
+message MarkSavingsGoalUsedResponse {
+  SavingsGoal goal = 10;
+  bool replayed = 20;
+}
+
+message ReopenSavingsGoalRequest {
+  string workspace_id = 10;
+  string goal_id = 20;
+}
+message ReopenSavingsGoalResponse {
+  SavingsGoal goal = 10;
+  bool already_applied = 20;
 }
 
 message ListSavingsEntriesRequest {
@@ -2002,6 +2233,8 @@ message InstallmentPlan {
   int32 overdue_count = 280;
   repeated InstallmentPeriod periods = 290;
   InstallmentSettlement settlement = 300;
+  // Each due date that falls on a weekly day off or a holiday of the workspace's country is moved to the next working day.
+  bool next_business_day = 310;
 }
 
 message ListInstallmentPlansRequest {
@@ -2074,10 +2307,14 @@ message CreateInstallmentPlanRequest {
   string fee_account_id = 210;
   string fee_category_id = 220;
   string note = 230;
+  // Move a due date that is not a working day to the next one (default off; calendar of the country of the workspace).
+  bool next_business_day = 240;
 }
 message CreateInstallmentPlanResponse {
   InstallmentPlan plan = 10;
   bool replayed = 20;
+  // True when the calendar has no days for a year of the schedule: only the weekly days off were known.
+  bool calendar_incomplete = 30;
 }
 
 message UpdateInstallmentPlanRequest {
@@ -2086,9 +2323,12 @@ message UpdateInstallmentPlanRequest {
   int64 expected_version = 30;
   string name = 40;
   string note = 50;
+  // Absent: unchanged. A change recomputes the due dates of the periods that are not paid, charged or historical.
+  optional bool next_business_day = 60;
 }
 message UpdateInstallmentPlanResponse {
   InstallmentPlan plan = 10;
+  bool calendar_incomplete = 20;
 }
 
 message CancelInstallmentPlanRequest {
@@ -2262,4 +2502,61 @@ message UndoInstallmentSettlementRequest {
 message UndoInstallmentSettlementResponse {
   InstallmentPlan plan = 10;
   bool already_applied = 20;
+}
+
+enum TransactionEventKind {
+  TRANSACTION_EVENT_KIND_UNSPECIFIED = 0;
+  TRANSACTION_EVENT_KIND_CREATED = 1;
+  TRANSACTION_EVENT_KIND_VOIDED = 2;
+  TRANSACTION_EVENT_KIND_RESTORED = 3;
+}
+
+// TransactionSnapshot is a transaction of a source as it was at an event, or as it is now.
+message TransactionSnapshot {
+  string workspace_id = 10;
+  string transaction_id = 20;
+  string account_id = 30;
+  TransactionType type = 40;
+  int64 amount_minor = 50;
+  string currency = 60;
+  string occurred_on = 70;
+  // false while the transaction is voided.
+  bool active = 80;
+  // Who made the change this event records (empty in a state read by ListTransactionsBySource).
+  string actor_id = 90;
+}
+
+message TransactionEvent {
+  int64 id = 10;
+  TransactionEventKind kind = 20;
+  TransactionSource source = 30;
+  TransactionSnapshot snapshot = 40;
+  google.protobuf.Timestamp created_at = 50;
+}
+
+message ListTransactionEventsRequest {
+  int64 after_id = 10;
+  // 1 to 500, default 200.
+  int32 limit = 20;
+}
+message ListTransactionEventsResponse {
+  repeated TransactionEvent events = 10;
+  // The ids still kept; both are the highest id ever issued when no event is kept (so they never go back). A reader
+  // whose cursor is below min_available_id - 1 lost events, one above max_available_id saw a database that was reset.
+  int64 min_available_id = 20;
+  int64 max_available_id = 30;
+}
+
+message SourceTransaction {
+  TransactionSource source = 10;
+  TransactionSnapshot snapshot = 20;
+}
+message ListTransactionsBySourceRequest {
+  string source_type = 10;
+  // At most 100.
+  repeated string source_ids = 20;
+}
+message ListTransactionsBySourceResponse {
+  // Only the sources that have a transaction.
+  repeated SourceTransaction transactions = 10;
 }
