@@ -1,0 +1,383 @@
+syntax = "proto3";
+
+package integration.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/integration/v1;integrationv1";
+
+// IntegrationService links the accounts of a user at a provider (electricity, water, internet...), pulls their data on a
+// schedule and keeps it as normalized records that every app may read: the bill app imports invoices, a usage app
+// charts the consumption.
+//
+// A provider is data (its `spec`, edited by an administrator); a connection is the account of a user at a provider in a
+// workspace; a dataset is one stream of a provider with a `kind` (invoice | usage) and its own schedule; a record is one
+// normalized row, unique per (connection, dataset, external_key).
+//
+// Credentials are write-only: no call returns them, only `has_credentials`.
+// Connection status: active | paused | error | action_required.
+// Errors carry a stable `reason` and params.
+service IntegrationService {
+  // ListProviders: The enabled providers with the form fields of the credentials (never the spec). Permission: integration:connection:use.
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // CreateConnection: Links an account (the credentials are sealed at once and never returned). Permission: integration:connection:use.
+  rpc CreateConnection(CreateConnectionRequest) returns (CreateConnectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // UpdateConnection: Changes the label, the credentials (overwritten), the consumers and their settings, or pauses/resumes. Permission: integration:connection:use.
+  rpc UpdateConnection(UpdateConnectionRequest) returns (UpdateConnectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // DeleteConnection: Deletes the connection with its credentials, records and changes; the sync stops. Permission: integration:connection:use.
+  rpc DeleteConnection(DeleteConnectionRequest) returns (DeleteConnectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // ListConnections: The connections of a workspace. Permission: integration:connection:use.
+  rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // SyncConnection: Schedules every dataset of the connection for the next worker run (rate limited). Permission: integration:connection:use.
+  rpc SyncConnection(SyncConnectionRequest) returns (SyncConnectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // ResumeConnection: Answers the code (OTP, captcha) a login asked for: the service sends it to the provider and, when it is accepted, the connection is active again with a session it keeps sealed. A refused code is an answer (ok=false), not an error. Permission: integration:connection:use.
+  rpc ResumeConnection(ResumeConnectionRequest) returns (ResumeConnectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // ListRecords: The records of a connection by kind, optionally within [from, to] (YYYY-MM-DD, on occurred_at). Permission: integration:connection:use.
+  rpc ListRecords(ListRecordsRequest) returns (ListRecordsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // StreamEvents: The realtime channel of the connections of the caller in a workspace: `ready` first, then an event whenever one of their connections changes (a sync finished or failed, an edit made on another device) and a heartbeat every 25 seconds. No data travels: the client reads again. Permission: integration:connection:use.
+  rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:connection:use"]
+    };
+  }
+  // AdminListProviders: Every provider, enabled or not, without the spec. Permission: integration:provider:admin.
+  rpc AdminListProviders(AdminListProvidersRequest) returns (AdminListProvidersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:provider:admin"]
+    };
+  }
+  // AdminGetProvider: One provider with its spec and the history of the versions. Permission: integration:provider:admin.
+  rpc AdminGetProvider(AdminGetProviderRequest) returns (AdminGetProviderResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:provider:admin"]
+    };
+  }
+  // AdminPutProvider: Creates or replaces a provider; a changed spec raises spec_version and enabling needs the spec to have passed the test. Permission: integration:provider:admin.
+  rpc AdminPutProvider(AdminPutProviderRequest) returns (AdminPutProviderResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:provider:admin"]
+    };
+  }
+  // AdminTestProvider: Runs a spec with credentials that exist only in this request; returns the masked trace and up to three mapped records. Permission: integration:provider:admin.
+  rpc AdminTestProvider(AdminTestProviderRequest) returns (AdminTestProviderResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:provider:admin"]
+    };
+  }
+  // AdminValidateSpec: Checks a spec without saving or calling anything: the answer says what is wrong and where. Permission: integration:provider:admin.
+  rpc AdminValidateSpec(AdminValidateSpecRequest) returns (AdminValidateSpecResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:provider:admin"]
+    };
+  }
+  // ListChanges: The change log of the connections that opted in to the calling app, in id order after after_id. Internal (no gateway route). Permission: integration:record:read.
+  rpc ListChanges(ListChangesRequest) returns (ListChangesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:record:read"]
+    };
+  }
+  // GetRecords: The current state of records by id, only those of connections that opted in to the calling app. Internal. Permission: integration:record:read.
+  rpc GetRecords(GetRecordsRequest) returns (GetRecordsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:record:read"]
+    };
+  }
+}
+
+message ProviderField {
+  string key = 10;
+  string label = 20;
+  bool secret = 30;
+  bool optional = 40;
+}
+
+message Provider {
+  string id = 10;
+  string name = 20;
+  bool enabled = 30;
+  int32 spec_version = 40;
+  // The form of the credentials and parameters.
+  repeated ProviderField fields = 50;
+  // kinds the provider produces (invoice | usage)
+  repeated string kinds = 60;
+  bool tested = 70;
+  google.protobuf.Timestamp updated_at = 80;
+}
+
+message ProviderVersion {
+  int32 spec_version = 10;
+  string spec_json = 20;
+  string changed_by = 30;
+  google.protobuf.Timestamp changed_at = 40;
+}
+
+message Connection {
+  string id = 10;
+  string workspace_id = 20;
+  string owner_id = 30;
+  string provider_id = 40;
+  string provider_name = 50;
+  string label = 60;
+  // non-secret parameters (the secret fields are never here)
+  map<string, string> params = 70;
+  bool has_credentials = 80;
+  // apps allowed to read the records, e.g. ["bill"]
+  repeated string consumers = 90;
+  // JSON object keyed by consumer: {"bill":{"direction":"payable",...}}
+  string consumer_settings_json = 100;
+  // active | paused | error | action_required
+  string status = 110;
+  string last_error_reason = 120;
+  google.protobuf.Timestamp last_ok_at = 130;
+  google.protobuf.Timestamp last_sync_at = 140;
+  google.protobuf.Timestamp created_at = 150;
+  // When the status is action_required and the provider can take an answer: what the user is asked to type, and until when.
+  repeated ProviderField challenge_inputs = 160;
+  google.protobuf.Timestamp challenge_expires_at = 170;
+}
+
+message Record {
+  string id = 10;
+  string connection_id = 20;
+  string workspace_id = 30;
+  string dataset = 40;
+  // invoice | usage
+  string kind = 50;
+  string external_key = 60;
+  // the normalized fields of the kind, as JSON
+  string payload_json = 70;
+  google.protobuf.Timestamp occurred_at = 80;
+  google.protobuf.Timestamp updated_at = 90;
+}
+
+message Change {
+  int64 id = 10;
+  string connection_id = 20;
+  string workspace_id = 30;
+  string kind = 40;
+  string record_id = 50;
+  // upsert
+  string op = 60;
+  // the owner of the connection (the consumer acts for them)
+  string owner_id = 70;
+  google.protobuf.Timestamp created_at = 80;
+}
+
+message ListProvidersRequest {}
+message ListProvidersResponse {
+  repeated Provider providers = 10;
+}
+
+message CreateConnectionRequest {
+  string workspace_id = 10;
+  string provider_id = 20;
+  string label = 30;
+  // every field of the provider: secret ones are sealed, the others kept as params
+  map<string, string> values = 40;
+  repeated string consumers = 50;
+  string consumer_settings_json = 60;
+}
+message CreateConnectionResponse {
+  Connection connection = 10;
+}
+
+message UpdateConnectionRequest {
+  string workspace_id = 10;
+  string connection_id = 20;
+  // present fields change (use the wrapper-like *_set flags for optional scalars)
+  bool set_label = 30;
+  string label = 40;
+  // overwrites the credentials/params when not empty
+  map<string, string> values = 50;
+  bool set_consumers = 60;
+  repeated string consumers = 70;
+  bool set_consumer_settings = 80;
+  string consumer_settings_json = 90;
+  // "", "pause" or "resume"
+  string action = 100;
+}
+message UpdateConnectionResponse {
+  Connection connection = 10;
+}
+
+message DeleteConnectionRequest {
+  string workspace_id = 10;
+  string connection_id = 20;
+}
+message DeleteConnectionResponse {}
+
+message ListConnectionsRequest {
+  string workspace_id = 10;
+}
+message ListConnectionsResponse {
+  repeated Connection connections = 10;
+}
+
+message SyncConnectionRequest {
+  string workspace_id = 10;
+  string connection_id = 20;
+}
+message SyncConnectionResponse {
+  Connection connection = 10;
+}
+
+message ResumeConnectionRequest {
+  string workspace_id = 10;
+  string connection_id = 20;
+  // the typed inputs, by key of challenge_inputs
+  map<string, string> values = 30;
+}
+message ResumeConnectionResponse {
+  Connection connection = 10;
+  bool ok = 20;
+  // challenge_failed | the reason of any other failure of the provider
+  string error_reason = 30;
+  string error_message = 40;
+}
+
+message ListRecordsRequest {
+  string workspace_id = 10;
+  string connection_id = 20;
+  string kind = 30;
+  string from = 40;
+  string to = 50;
+  // usage only: hour | day | month ("" = all)
+  string granularity = 60;
+  int32 page_size = 70;
+  string page_token = 80;
+}
+message ListRecordsResponse {
+  repeated Record records = 10;
+  string next_page_token = 20;
+}
+
+message StreamEventsRequest {
+  string workspace_id = 10;
+}
+message StreamEventsResponse {
+  // The stream is open and subscribed: read the data again (the first message, and after every reconnect).
+  bool ready = 10;
+  bool heartbeat = 20;
+  // What changed: connections | records. Empty for ready and heartbeat.
+  string entity = 30;
+}
+
+message AdminListProvidersRequest {}
+message AdminListProvidersResponse {
+  repeated Provider providers = 10;
+}
+
+message AdminGetProviderRequest {
+  string provider_id = 10;
+}
+message AdminGetProviderResponse {
+  Provider provider = 10;
+  string spec_json = 20;
+  repeated ProviderVersion history = 30;
+}
+
+message AdminPutProviderRequest {
+  string provider_id = 10;
+  string name = 20;
+  bool enabled = 30;
+  string spec_json = 40;
+}
+message AdminPutProviderResponse {
+  Provider provider = 10;
+}
+
+message TraceStep {
+  string step = 10;
+  string host = 20;
+  string method = 30;
+  int32 status = 40;
+  string note = 50;
+  int64 duration_ms = 60;
+}
+
+message AdminTestProviderRequest {
+  string provider_id = 10;
+  // the spec to test; empty = the stored spec
+  string spec_json = 20;
+  map<string, string> values = 30;
+  // dataset id to run ("" = all)
+  string dataset = 40;
+}
+message AdminTestProviderResponse {
+  bool ok = 10;
+  string error_reason = 20;
+  string error_message = 30;
+  repeated TraceStep trace = 40;
+  // up to three mapped records per dataset
+  repeated Record samples = 50;
+  int32 record_count = 60;
+}
+
+message AdminValidateSpecRequest {
+  string spec_json = 10;
+}
+message AdminValidateSpecResponse {
+  bool ok = 10;
+  // What is wrong, in English, with the place (dataset, step) when it is known; empty when ok.
+  string error = 20;
+  // What the spec defines when it is valid.
+  repeated ProviderField fields = 30;
+  repeated string datasets = 40;
+  repeated string kinds = 50;
+}
+
+message ListChangesRequest {
+  // The calling app comes from its service principal; consumer is checked against it.
+  string consumer = 10;
+  int64 after_id = 20;
+  // 1 to 500, default 200.
+  int32 limit = 30;
+}
+message ListChangesResponse {
+  repeated Change changes = 10;
+  // The ids still kept; both are the highest id ever issued when none is kept (so they never go back). A reader whose
+  // cursor is below min_available_id - 1 lost changes, one above max_available_id saw a database that was reset.
+  int64 min_available_id = 20;
+  int64 max_available_id = 30;
+}
+
+message GetRecordsRequest {
+  string consumer = 10;
+  repeated string ids = 20;
+}
+message GetRecordsResponse {
+  repeated Record records = 10;
+}
