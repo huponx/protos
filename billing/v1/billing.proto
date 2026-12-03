@@ -275,6 +275,12 @@ message Bill {
   // The line items (GetBill, create and update only; a list carries item_count).
   repeated LineItem items = 280;
   int32 item_count = 290;
+  // The latest paid_on (YYYY-MM-DD) of the valid payments; empty when there is none.
+  string last_paid_on = 300;
+  // manual | template | integration: where the bill came from.
+  string source = 310;
+  // For an imported bill, the name of the provider it came from (empty when unknown).
+  string source_label = 320;
 }
 
 message Payment {

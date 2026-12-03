@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package integration.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/integration/v1;integrationv1";
+// Every permission of the integration service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "integration:connection:use"
+      description: "Link provider accounts to the workspaces the user belongs to, sync them, and read their records"
+    },
+    {
+      name: "integration:provider:admin"
+      description: "Define providers: edit their spec, enable them and run the test with a real login"
+    },
+    {
+      name: "integration:record:read"
+      description: "Read the change log and the records of the connections that opted in to the calling app (service role integration_record_reader, internal)"
+    }
+  ]
+};
