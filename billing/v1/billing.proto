@@ -695,7 +695,7 @@ message UpdateTemplateRequest {
   Recurrence recurrence = 130;
   string end_on = 140;
   bool clear_end_on = 150;
-  bool clear_default_discount = 160;
+  bool unset_default_discount = 160;
   // Cancel the future periods with no payment and generate them again by the new rule and amount.
   bool regenerate_future = 170;
   // Re-price the open periods nobody touched.
