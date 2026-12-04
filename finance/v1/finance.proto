@@ -417,6 +417,36 @@ service FinanceService {
       any_of: ["finance:ledger:write"]
     };
   }
+  // ConvertDebtToLoan turns a debt into a loan paid monthly; its earlier payments stay as history. Needs expected_version and idempotency_key. Permission: finance:ledger:write.
+  rpc ConvertDebtToLoan(ConvertDebtToLoanRequest) returns (ConvertDebtToLoanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RemoveDebtLoan drops the loan terms of a debt and its generated schedule; every payment is kept. Needs expected_version. Permission: finance:ledger:write.
+  rpc RemoveDebtLoan(RemoveDebtLoanRequest) returns (RemoveDebtLoanResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SetDebtRate adds (or changes the one of the same day) a rate change of a loan; the periods not paid yet are recomputed. Permission: finance:ledger:write.
+  rpc SetDebtRate(SetDebtRateRequest) returns (SetDebtRateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // DeleteDebtRate removes a rate change of a loan; the periods not paid yet are recomputed. Permission: finance:ledger:write.
+  rpc DeleteDebtRate(DeleteDebtRateRequest) returns (DeleteDebtRateResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // PreviewDebtSchedule computes the schedule of loan terms without saving anything. Permission: finance:ledger:read.
+  rpc PreviewDebtSchedule(PreviewDebtScheduleRequest) returns (PreviewDebtScheduleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
   // CreateSavingsGoal creates a savings goal. A goal is not an account: it holds allocations of money that sits in real accounts. Needs idempotency_key. Permission: finance:ledger:write.
   rpc CreateSavingsGoal(CreateSavingsGoalRequest) returns (CreateSavingsGoalResponse) {
     option (authz.v1.rule) = {
@@ -658,6 +688,35 @@ enum DebtStatus {
   DEBT_STATUS_VOIDED = 4;
 }
 
+enum LoanMethod {
+  LOAN_METHOD_UNSPECIFIED = 0;
+  // Equal principal every period, the interest falls with the balance.
+  LOAN_METHOD_EQUAL_PRINCIPAL = 1;
+  // The interest is charged on the original principal every period.
+  LOAN_METHOD_FLAT = 2;
+  // Principal + interest are the same every period.
+  LOAN_METHOD_ANNUITY = 3;
+  // Only the interest, the whole principal in the last period.
+  LOAN_METHOD_INTEREST_ONLY = 4;
+}
+
+// What a partial prepayment does to the periods that follow.
+enum PrepayEffect {
+  PREPAY_EFFECT_UNSPECIFIED = 0;
+  // The new balance is split again over the periods left: every later period pays less principal.
+  PREPAY_EFFECT_RECOMPUTE = 1;
+  // The prepaid amount is taken off the principal of the next periods until it is used up (no principal to pay meanwhile).
+  PREPAY_EFFECT_OFFSET = 2;
+}
+
+enum DebtPeriodStatus {
+  DEBT_PERIOD_STATUS_UNSPECIFIED = 0;
+  DEBT_PERIOD_STATUS_PLANNED = 1;
+  DEBT_PERIOD_STATUS_PARTIALLY_PAID = 2;
+  DEBT_PERIOD_STATUS_DONE = 3;
+  DEBT_PERIOD_STATUS_CANCELLED = 4;
+}
+
 enum ReportScope {
   REPORT_SCOPE_UNSPECIFIED = 0;
   // The family overview scope: shared accounts and the private ones opted in.
@@ -695,6 +754,14 @@ message Account {
   // An asset account only; both 0 for a card.
   int64 allocated_minor = 160;
   int64 available_minor = 170;
+  // Credit card only: the day of the month the payment is due (1..31, 0 = not set), and whether a due date on a day off moves
+  // to the next working day.
+  int32 payment_due_day = 180;
+  bool payment_due_next_business_day = 190;
+  // Credit card with a payment due day only: the day of the month the statement closes (1..31, 0 = not set) and how many days the
+  // bank closes it earlier (negative) or later (positive) than that day, -7..7.
+  int32 statement_day = 200;
+  int32 statement_offset_days = 210;
 }
 
 message AccessGrant {
@@ -834,6 +901,128 @@ message BudgetRule {
   string effective_to = 50;
 }
 
+// A change of the interest rate of a loan from a day on.
+message RateStep {
+  string effective_on = 10;
+  // Yearly rate in basis points: 1050 = 10.5%.
+  int32 rate_bps = 20;
+}
+
+// The terms of a loan paid monthly. The schedule is derived from them and the payments; it is only a suggestion for the
+// payment form (the user can type other amounts).
+message LoanTerms {
+  LoanMethod method = 10;
+  // Initial yearly rate in basis points; the later ones are rate_steps.
+  int32 rate_bps = 20;
+  // Number of periods, the grace ones included.
+  int32 term_months = 30;
+  string first_due_on = 40;
+  // The first periods that pay interest only.
+  int32 grace_months = 50;
+  // A fee of every period.
+  int64 period_fee_minor = 60;
+  // Fee of a prepayment, in basis points of the principal prepaid.
+  int32 prepay_fee_bps = 70;
+  // Move a due date on a weekend or a public holiday to the next working day.
+  bool next_business_day = 80;
+  // A loan that existed before the app: the periods already paid.
+  int32 paid_periods = 90;
+  // The default effect of a partial prepayment (never OFFSET for a flat loan).
+  PrepayEffect prepay_mode = 100;
+  // The interest of the first period is by the days between the day the money was lent and the first due date.
+  bool prorate_first_period = 110;
+  // The account the payments come from by default.
+  string pay_account_id = 120;
+  // The rate changes known when the loan is created.
+  repeated RateStep rate_steps = 130;
+  // The balance the bank reports (a loan that existed before the app).
+  optional int64 opening_remaining_minor = 140;
+  // A loan that existed before the app, entered by its original contract: the first paid_periods periods are history
+  // and the principal of the schedule is the original one. Otherwise only the remaining balance is known and the
+  // schedule starts now (its periods are numbered from paid_periods + 1).
+  bool from_contract = 150;
+}
+
+message DebtPeriod {
+  int32 seq = 10;
+  string due_on = 20;
+  int64 principal_minor = 30;
+  int64 interest_minor = 40;
+  int64 fee_minor = 50;
+  // principal + interest + fee of the period.
+  int64 amount_due_minor = 60;
+  DebtPeriodStatus status = 70;
+  // The first period not done: the one a payment is for.
+  bool due = 80;
+  bool overdue = 90;
+  // A period of the contract that was paid before the app.
+  bool historical = 100;
+  int64 paid_principal_minor = 110;
+}
+
+// What it costs to settle a loan today.
+message PayoffQuote {
+  int64 principal_minor = 10;
+  int64 accrued_interest_minor = 20;
+  int64 prepay_fee_minor = 30;
+  int64 total_minor = 40;
+  string as_of = 50;
+}
+
+message ScheduleTotals {
+  int64 principal_minor = 10;
+  int64 interest_minor = 20;
+  int64 fee_minor = 30;
+  int64 total_minor = 40;
+}
+
+// The next thing to pay of an open debt: a period of its loan, else its due date.
+message DebtDue {
+  string debt_id = 10;
+  DebtKind kind = 20;
+  string counterparty = 30;
+  string currency = 40;
+  string due_on = 50;
+  // principal + interest + fee of the period, or the outstanding amount of a debt without a loan.
+  int64 amount_due_minor = 60;
+  // "5/240" for a loan.
+  string period = 70;
+  bool overdue = 80;
+}
+
+// The next unpaid period of an active installment plan.
+message InstallmentDue {
+  string plan_id = 10;
+  string account_id = 20;
+  string plan_name = 30;
+  string account_name = 40;
+  string currency = 50;
+  string due_on = 60;
+  // amount due - paid - waived of the period.
+  int64 remaining_minor = 70;
+  // "2/6".
+  string period = 80;
+  bool overdue = 90;
+}
+
+// The next payment of a credit card with a payment due day.
+message CardDue {
+  string account_id = 10;
+  string account_name = 20;
+  string currency = 30;
+  string due_on = 40;
+  // What the card owes apart from the installments. With a statement day: what the last statement asks, less the payments since
+  // (spending after the statement is not in it); without one: the whole regular balance.
+  int64 regular_owed_minor = 50;
+  int64 installment_owed_minor = 60;
+  // The date the statement of this payment closed (YYYY-MM-DD); empty when the card has no statement day.
+  string statement_on = 70;
+  // The due date is past and the statement is not paid in full.
+  bool overdue = 80;
+  // The statement is not closed yet: the amount is what the card owes now, and it can grow until the statement day.
+  bool estimated = 90;
+}
+
 message Debt {
   string id = 10;
   DebtKind kind = 20;
@@ -853,6 +1042,16 @@ message Debt {
   // Principal already paid (or collected) before the app; shown only, not in the ledger nor in outstanding_minor.
   // The original principal is principal_minor + paid_before_minor.
   int64 paid_before_minor = 160;
+  // The loan terms; empty for a debt that is not paid monthly.
+  LoanTerms loan = 170;
+  // GetDebt only, with a loan: the whole schedule.
+  repeated DebtPeriod schedule = 180;
+  // The first period not done (a loan, list and get).
+  DebtPeriod next_period = 190;
+  // GetDebt only, with a loan.
+  PayoffQuote payoff_quote = 200;
+  // Move the due date of a debt without a loan to the next working day.
+  bool next_business_day = 210;
 }
 
 message DebtPayment {
@@ -872,6 +1071,10 @@ message DebtPayment {
   int64 version = 130;
   // The goals whose money this payment uses.
   repeated SavingsUse savings_uses = 140;
+  // The period of the loan this payment is for.
+  optional int32 schedule_seq = 150;
+  // How a prepayment was applied; unspecified when there was none.
+  PrepayEffect prepay_effect = 160;
 }
 
 // ---- accounts ----
@@ -951,6 +1154,12 @@ message CreateAccountRequest {
   repeated AccessGrant grants = 100;
   // YYYY-MM-DD, the day the account starts to be used; the opening entry is dated with it. Empty = today.
   string opened_on = 110;
+  // Credit card only: the day of the month the payment is due, 1..31 (0 = not set).
+  int32 payment_due_day = 120;
+  bool payment_due_next_business_day = 130;
+  // Credit card with a payment due day only: the statement day (1..31, 0 = not set) and its offset in days (-7..7).
+  int32 statement_day = 140;
+  int32 statement_offset_days = 150;
 }
 message CreateAccountResponse {
   Account account = 10;
@@ -965,6 +1174,12 @@ message UpdateAccountRequest {
   int64 credit_limit_minor = 50;
   // Unspecified = unchanged. Between a credit card and an asset type only while the account is unused.
   AccountType type = 60;
+  // Credit card only. Absent = unchanged; payment_due_day 0 = clear it.
+  optional int32 payment_due_day = 70;
+  optional bool payment_due_next_business_day = 80;
+  // Credit card only. Absent = unchanged; statement_day 0 = clear it (and the offset).
+  optional int32 statement_day = 90;
+  optional int32 statement_offset_days = 100;
 }
 message UpdateAccountResponse {
   Account account = 10;
@@ -1499,6 +1714,11 @@ message CreateDebtRequest {
   repeated DebtScheduleRow schedule = 110;
   // Only with existing: the principal already paid back before the app (principal_minor is still what REMAINS).
   int64 paid_before_minor = 120;
+  // A loan paid monthly (not with schedule). With existing: principal_minor is what remains, paid_before_minor what was
+  // paid, and the principal of the contract is their sum.
+  LoanTerms loan = 130;
+  // For a debt without a loan: move due_on to the next working day.
+  bool next_business_day = 140;
 }
 message DebtScheduleRow {
   string due_on = 10;
@@ -1507,6 +1727,7 @@ message DebtScheduleRow {
 message CreateDebtResponse {
   Debt debt = 10;
   bool replayed = 20;
+  bool calendar_incomplete = 30;
 }
 
 message UpdateDebtRequest {
@@ -1516,9 +1737,74 @@ message UpdateDebtRequest {
   string counterparty = 40;
   string due_on = 50;
   string note = 60;
+  // Absent: unchanged. Applies to the due date (and to the periods of a loan).
+  optional bool next_business_day = 70;
+  // Absent: unchanged; empty: no default account.
+  optional string pay_account_id = 80;
 }
 message UpdateDebtResponse {
   Debt debt = 10;
+  bool calendar_incomplete = 20;
+}
+
+message ConvertDebtToLoanRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  int64 expected_version = 30;
+  string idempotency_key = 40;
+  LoanTerms loan = 50;
+}
+message ConvertDebtToLoanResponse {
+  Debt debt = 10;
+  bool replayed = 20;
+  bool calendar_incomplete = 30;
+}
+
+message RemoveDebtLoanRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  int64 expected_version = 30;
+}
+message RemoveDebtLoanResponse {
+  Debt debt = 10;
+}
+
+message SetDebtRateRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  int64 expected_version = 30;
+  string effective_on = 40;
+  int32 rate_bps = 50;
+}
+message SetDebtRateResponse {
+  Debt debt = 10;
+}
+
+message DeleteDebtRateRequest {
+  string workspace_id = 10;
+  string debt_id = 20;
+  int64 expected_version = 30;
+  string effective_on = 40;
+}
+message DeleteDebtRateResponse {
+  Debt debt = 10;
+}
+
+message PreviewDebtScheduleRequest {
+  string workspace_id = 10;
+  // The principal the schedule starts from: the original one (loan.from_contract) or the amount that remains.
+  int64 principal_minor = 20;
+  string currency = 30;
+  LoanTerms loan = 40;
+  // The day the money was lent (for the first period by days); empty = today.
+  string opened_on = 50;
+}
+message PreviewDebtScheduleResponse {
+  repeated DebtPeriod periods = 10;
+  ScheduleTotals totals = 20;
+  // The balance left after the periods already paid (the principal of a loan that is not from its contract).
+  int64 remaining_minor = 30;
+  bool calendar_incomplete = 40;
 }
 
 message VoidDebtRequest {
@@ -1554,6 +1840,10 @@ message RecordDebtPaymentRequest {
   string note = 110;
   // Optional, debts I owe only: the money of a goal this payment uses.
   SavingsUseInput savings_use = 120;
+  // With a loan: the period this payment is for. Absent: spread over the periods not done, the earliest first.
+  optional int32 schedule_seq = 130;
+  // With a loan: how a prepayment is applied. Absent: the default of the loan.
+  optional PrepayEffect prepay_effect = 140;
 }
 message RecordDebtPaymentResponse {
   DebtPayment payment = 10;
@@ -1666,6 +1956,14 @@ message GetDashboardResponse {
   repeated Money savings_total = 210;
   // Goals the caller can see whose accounts hold less than the goals claim on them.
   int32 underfunded_goals = 220;
+  // The next thing to pay of every open debt the caller can see, soonest first (up to 10).
+  repeated DebtDue upcoming_debts = 230;
+  // The next open period of every active installment plan the caller can see, soonest first (up to 10).
+  repeated InstallmentDue upcoming_installments = 240;
+  // Open installment periods past their due date.
+  int32 overdue_installments = 250;
+  // The next payment of every card the caller can see with a payment due day and a regular balance, soonest first (up to 10).
+  repeated CardDue upcoming_cards = 260;
 }
 
 message MonthPoint {
