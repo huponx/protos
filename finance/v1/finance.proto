@@ -1964,6 +1964,20 @@ message GetDashboardResponse {
   int32 overdue_installments = 250;
   // The next payment of every card the caller can see with a payment due day and a regular balance, soonest first (up to 10).
   repeated CardDue upcoming_cards = 260;
+  // How many there are in all behind each of the three lists above (which stop at 10), for a "+N more" line.
+  int32 upcoming_debts_total = 270;
+  int32 upcoming_installments_total = 280;
+  int32 upcoming_cards_total = 290;
+  // What is to be paid by the end of the current month (the workspace's), overdue included, per currency: the payments of the
+  // cards, the open installment periods and the loans borrowed. Debts to collect are not in it.
+  repeated MonthDue due_this_month = 300;
+}
+
+message MonthDue {
+  string currency = 10;
+  int64 cards_minor = 20;
+  int64 installments_minor = 30;
+  int64 debts_minor = 40;
 }
 
 message MonthPoint {
