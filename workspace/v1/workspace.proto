@@ -46,6 +46,15 @@ service WorkspaceService {
     };
   }
 
+  // ResetWorkspace clears the data of the personal workspace of the caller (owner only): Finance, Billing and
+  // Integration, in that order of dependency; the workspace and its membership stay. confirm must be "RESET". Safe to
+  // repeat after a failure in the middle. Permission: workspace:workspace:write.
+  rpc ResetWorkspace(ResetWorkspaceRequest) returns (ResetWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:workspace:write"]
+    };
+  }
+
   // ListMembers lists the members of a workspace of the caller. Permission: workspace:workspace:read.
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
     option (authz.v1.rule) = {
@@ -238,6 +247,13 @@ message DeleteWorkspaceRequest {
   string workspace_id = 10;
 }
 message DeleteWorkspaceResponse {}
+
+message ResetWorkspaceRequest {
+  string workspace_id = 10;
+  // Must be "RESET".
+  string confirm = 20;
+}
+message ResetWorkspaceResponse {}
 
 message ListMembersRequest {
   string workspace_id = 10;

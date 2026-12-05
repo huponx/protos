@@ -115,7 +115,18 @@ service IntegrationService {
       any_of: ["integration:record:read"]
     };
   }
+  // ResetWorkspaceData: Deletes every connection (and with it its secrets, sync state and records) and the change log of a personal workspace. Internal (no gateway route): called by the workspace service. Idempotent. Permission: integration:workspace:reset.
+  rpc ResetWorkspaceData(ResetWorkspaceDataRequest) returns (ResetWorkspaceDataResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["integration:workspace:reset"]
+    };
+  }
 }
+
+message ResetWorkspaceDataRequest {
+  string workspace_id = 10;
+}
+message ResetWorkspaceDataResponse {}
 
 message ProviderField {
   string key = 10;

@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package audit.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/audit/v1;auditv1";
+// Every permission of audit. ListMyEvents, ListWorkspaceEvents and the exports of the own activity or of a workspace
+// need none (any signed-in user; the service checks who the caller is and what they may see).
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "audit:event:write"
+      description: "Record audit events (services)"
+    },
+    {
+      name: "audit:event:read"
+      description: "See the audit log of every user and workspace"
+    },
+    {
+      name: "audit:event:export"
+      description: "Export the audit log of every user and workspace (CSV, JSONL, PDF)"
+    },
+    {
+      name: "audit:retention:manage"
+      description: "See and change how long audit events are kept, and run the purge"
+    },
+    {
+      name: "audit:alert:manage"
+      description: "See and change the alert rules that watch the audit log"
+    },
+    {
+      name: "audit:integrity:verify"
+      description: "Verify the hash chain of the audit log"
+    },
+    {
+      name: "audit:privacy:anonymize"
+      description: "Remove the personal data of a deleted user from the audit log (services)"
+    }
+  ]
+};

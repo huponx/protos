@@ -303,6 +303,14 @@ service FinanceService {
       any_of: ["finance:event:read"]
     };
   }
+  // ResetWorkspaceData deletes everything a personal workspace holds (accounts, transactions, debts, budgets, ...) and
+  // recreates its settings; the system categories stay. Internal (no gateway route): called by the workspace service.
+  // Idempotent. Permission: finance:workspace:reset.
+  rpc ResetWorkspaceData(ResetWorkspaceDataRequest) returns (ResetWorkspaceDataResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:workspace:reset"]
+    };
+  }
   // DeleteTransaction voids a transaction (idempotent by state). Permission: finance:ledger:write.
   rpc DeleteTransaction(DeleteTransactionRequest) returns (DeleteTransactionResponse) {
     option (authz.v1.rule) = {
@@ -2845,6 +2853,11 @@ message TransactionEvent {
   TransactionSnapshot snapshot = 40;
   google.protobuf.Timestamp created_at = 50;
 }
+
+message ResetWorkspaceDataRequest {
+  string workspace_id = 10;
+}
+message ResetWorkspaceDataResponse {}
 
 message ListTransactionEventsRequest {
   int64 after_id = 10;
