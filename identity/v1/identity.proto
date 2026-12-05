@@ -35,6 +35,34 @@ service IdentityService {
       any_of: ["identity:user:read"]
     };
   }
+  // GetUsers returns the users with the given ids (at most 200), for services that join their rows with users. Unknown
+  // ids are left out. Deleted users are returned with deleted = true. Permission: identity:user:read.
+  rpc GetUsers(GetUsersRequest) returns (GetUsersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["identity:user:read"]
+    };
+  }
+  // ListDeletedUsers lists the deleted accounts whose data is not yet purged (purged = false), oldest first, after the
+  // given id: the work list of every service that keeps data per user. Internal. Permission: identity:user:purge.
+  rpc ListDeletedUsers(ListDeletedUsersRequest) returns (ListDeletedUsersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["identity:user:purge"]
+    };
+  }
+  // MarkUserPurged records that the calling service holds nothing of the deleted user any more. Internal. Idempotent.
+  // Permission: identity:user:purge.
+  rpc MarkUserPurged(MarkUserPurgedRequest) returns (MarkUserPurgedResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["identity:user:purge"]
+    };
+  }
+  // FinishUserDelete deletes the row of a deleted user once every service marked the data purged and the grace period
+  // has passed; false when not yet. Internal. Permission: identity:user:purge.
+  rpc FinishUserDelete(FinishUserDeleteRequest) returns (FinishUserDeleteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["identity:user:purge"]
+    };
+  }
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
     option (authz.v1.rule) = {
       any_of: [
@@ -416,6 +444,9 @@ message User {
   string avatar = 120;
   // Unix seconds of the last completed sign in; 0 when the user never signed in (or did before this was tracked).
   int64 last_login_at = 130;
+  bool email_verified = 150;
+  // The account was deleted (soft); email and name are anonymized.
+  bool deleted = 160;
 }
 
 message GetUserStatsRequest {}
@@ -1110,4 +1141,42 @@ message SetRegistrationSettingsRequest {
 message SetRegistrationSettingsResponse {
   bool requires_approval = 10;
   bool registration_enabled = 20;
+}
+
+message GetUsersRequest {
+  repeated string ids = 10;
+}
+message GetUsersResponse {
+  repeated User users = 10;
+}
+
+message ListDeletedUsersRequest {
+  // The calling service: only users it has not marked purged are returned.
+  string service = 10;
+  // The last user_id of the previous page; empty for the first.
+  string after = 20;
+  // Default 100, at most 500.
+  int32 limit = 30;
+}
+message DeletedUser {
+  string user_id = 10;
+  int64 deleted_at = 20;
+}
+message ListDeletedUsersResponse {
+  repeated DeletedUser users = 10;
+}
+
+message MarkUserPurgedRequest {
+  string user_id = 10;
+  string service = 20;
+  // false clears the mark (data was written after the purge, so the purge must run again).
+  bool purged = 30;
+}
+message MarkUserPurgedResponse {}
+
+message FinishUserDeleteRequest {
+  string user_id = 10;
+}
+message FinishUserDeleteResponse {
+  bool deleted = 10;
 }

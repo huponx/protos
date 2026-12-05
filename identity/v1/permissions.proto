@@ -18,6 +18,10 @@ option (authz.v1.permissions) = {
       description: "Create and edit users, send welcome and reset emails"
     },
     {
+      name: "identity:user:purge"
+      description: "Work the list of deleted accounts: mark a service's data purged, finish the delete (service role, internal)"
+    },
+    {
       name: "identity:user:approve"
       description: "Approve or reject self-registered users"
     },

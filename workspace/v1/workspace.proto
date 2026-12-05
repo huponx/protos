@@ -159,6 +159,33 @@ service WorkspaceService {
       any_of: ["workspace:limits:write"]
     };
   }
+  // GetWorkspaceInfo returns the name and kind of a workspace, whoever asks (no caller membership). Internal (no
+  // gateway route): called by finance and billing. NOT_FOUND for an unknown id. Permission: workspace:directory:read.
+  rpc GetWorkspaceInfo(GetWorkspaceInfoRequest) returns (GetWorkspaceInfoResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:directory:read"]
+    };
+  }
+  // ListWorkspaceMembers lists the members of a workspace with their roles, whoever asks. Internal. An unknown id gives
+  // an empty list. Permission: workspace:directory:read.
+  rpc ListWorkspaceMembers(ListWorkspaceMembersRequest) returns (ListWorkspaceMembersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:directory:read"]
+    };
+  }
+  // IsWorkspaceMember tells whether a user is a member of a workspace. Internal. Permission: workspace:directory:read.
+  rpc IsWorkspaceMember(IsWorkspaceMemberRequest) returns (IsWorkspaceMemberResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:directory:read"]
+    };
+  }
+  // BatchGetWorkspaces returns the info and the members of up to 500 workspaces, for workers that handle many of them.
+  // Unknown ids are left out. Internal. Permission: workspace:directory:read.
+  rpc BatchGetWorkspaces(BatchGetWorkspacesRequest) returns (BatchGetWorkspacesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["workspace:directory:read"]
+    };
+  }
 }
 
 enum WorkspaceKind {
@@ -388,4 +415,50 @@ message SetUserLimitRequest {
 message SetUserLimitResponse {
   UserLimit limit = 10;
   int32 effective_max_families = 20;
+}
+
+message GetWorkspaceInfoRequest {
+  string workspace_id = 10;
+}
+message GetWorkspaceInfoResponse {
+  string workspace_id = 10;
+  WorkspaceKind kind = 20;
+  // Empty for a personal workspace.
+  string name = 30;
+}
+
+message ListWorkspaceMembersRequest {
+  string workspace_id = 10;
+}
+message ListWorkspaceMembersResponse {
+  repeated DirectoryMember members = 10;
+}
+
+// DirectoryMember is a member without the profile data (that stays in identity).
+message DirectoryMember {
+  string user_id = 10;
+  WorkspaceRole role = 20;
+}
+
+message IsWorkspaceMemberRequest {
+  string workspace_id = 10;
+  string user_id = 20;
+}
+message IsWorkspaceMemberResponse {
+  bool member = 10;
+  WorkspaceRole role = 20;
+}
+
+message BatchGetWorkspacesRequest {
+  // At most 500.
+  repeated string workspace_ids = 10;
+}
+message BatchGetWorkspacesResponse {
+  repeated WorkspaceDirectoryEntry workspaces = 10;
+}
+message WorkspaceDirectoryEntry {
+  string workspace_id = 10;
+  WorkspaceKind kind = 20;
+  string name = 30;
+  repeated DirectoryMember members = 40;
 }

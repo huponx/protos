@@ -519,6 +519,9 @@ message CountOwnedBillsResponse {
 
 message ResetWorkspaceDataRequest {
   string workspace_id = 10;
+  // true: the workspace is being deleted, so nothing is recreated (settings included) and the call removes every row
+  // the service keeps for it. Same permission, still idempotent.
+  bool remove = 20;
 }
 message ResetWorkspaceDataResponse {}
 
