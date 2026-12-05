@@ -71,6 +71,12 @@ service BillingService {
       any_of: ["billing:member:read"]
     };
   }
+  // ResetWorkspaceData: Deletes every bill, payment, adjustment and template of a personal workspace. Internal (no gateway route): called by the workspace service. Idempotent. Permission: billing:workspace:reset.
+  rpc ResetWorkspaceData(ResetWorkspaceDataRequest) returns (ResetWorkspaceDataResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["billing:workspace:reset"]
+    };
+  }
   // RecordPayment: Records a payment (saga with Finance when an account is given), optionally with a payment-level discount. Permission: billing:bill:write.
   rpc RecordPayment(RecordPaymentRequest) returns (RecordPaymentResponse) {
     option (authz.v1.rule) = {
@@ -510,6 +516,11 @@ message CountOwnedBillsResponse {
   int64 shared_bills = 10;
   int64 shared_templates = 20;
 }
+
+message ResetWorkspaceDataRequest {
+  string workspace_id = 10;
+}
+message ResetWorkspaceDataResponse {}
 
 // ---- payments ----
 message RecordPaymentRequest {

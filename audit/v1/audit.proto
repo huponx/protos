@@ -1,0 +1,592 @@
+syntax = "proto3";
+
+package audit.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/audit/v1;auditv1";
+
+// AuditService keeps an append-only record of what users, workspaces and services did. Services record events
+// (RecordEvent/RecordEvents, or the Redis Stream audit:events); administrators, workspace owners and users read them
+// within what their visibility allows; administrators configure how long they are kept. The caller of a read is the
+// subject of the token, never a field of a request.
+service AuditService {
+  // RecordEvent stores one event. The same (service, idempotency_key) stores it once. Permission: audit:event:write.
+  rpc RecordEvent(RecordEventRequest) returns (RecordEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:event:write"]
+    };
+  }
+  // RecordEvents stores up to 500 events; each one is stored or rejected on its own. Permission: audit:event:write.
+  rpc RecordEvents(RecordEventsRequest) returns (RecordEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:event:write"]
+    };
+  }
+
+  // ListEvents lists events of every visibility, newest first. Permission: audit:event:read.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:event:read"]
+    };
+  }
+  // GetEvent returns one event. Permission: audit:event:read.
+  rpc GetEvent(GetEventRequest) returns (GetEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:event:read"]
+    };
+  }
+  // GetActionNames returns the name of every action in every language, the one list the admin app, the portal and the
+  // PDF export share. Any signed-in user.
+  rpc GetActionNames(GetActionNamesRequest) returns (GetActionNamesResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // ListMyEvents lists the security events (visibility self) of the caller, with the ip and the device. Any signed-in
+  // user.
+  rpc ListMyEvents(ListMyEventsRequest) returns (ListMyEventsResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // ListWorkspaceEvents lists the events (visibility self or workspace) of a workspace the caller owns or administers,
+  // without ip and device. NOT_FOUND for any other caller. Any signed-in user.
+  rpc ListWorkspaceEvents(ListWorkspaceEventsRequest) returns (ListWorkspaceEventsResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+
+  // GetRetention returns the global retention, the one of every category and the one of every workspace that has its
+  // own. Permission: audit:retention:manage.
+  rpc GetRetention(GetRetentionRequest) returns (GetRetentionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // SetRetention sets the global retention in days. Permission: audit:retention:manage.
+  rpc SetRetention(SetRetentionRequest) returns (SetRetentionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // SetCategoryRetention sets the retention of one category. Permission: audit:retention:manage.
+  rpc SetCategoryRetention(SetCategoryRetentionRequest) returns (SetCategoryRetentionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // DeleteCategoryRetention removes the retention of a category (the global one applies again). Permission:
+  // audit:retention:manage.
+  rpc DeleteCategoryRetention(DeleteCategoryRetentionRequest) returns (DeleteCategoryRetentionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // SetWorkspaceRetention sets the retention of one workspace. Permission: audit:retention:manage.
+  rpc SetWorkspaceRetention(SetWorkspaceRetentionRequest) returns (SetWorkspaceRetentionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // DeleteWorkspaceRetention removes the retention of a workspace (its category or the global one applies again).
+  // Permission: audit:retention:manage.
+  rpc DeleteWorkspaceRetention(DeleteWorkspaceRetentionRequest) returns (DeleteWorkspaceRetentionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // RunPurgeNow asks the worker to delete the expired events now. Permission: audit:retention:manage.
+  rpc RunPurgeNow(RunPurgeNowRequest) returns (RunPurgeNowResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+  // GetPurgeStatus returns the state and the result of the latest purge. Permission: audit:retention:manage.
+  rpc GetPurgeStatus(GetPurgeStatusRequest) returns (GetPurgeStatusResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:retention:manage"]
+    };
+  }
+
+  // StartExport queues an export and returns at once; the worker builds the file. scope ADMIN needs
+  // audit:event:export, WORKSPACE the owner or admin role, ME nothing. Any signed-in user (checked per scope).
+  rpc StartExport(StartExportRequest) returns (StartExportResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // GetExportStatus returns the state of an export of the caller (an administrator sees every export). Any
+  // signed-in user.
+  rpc GetExportStatus(GetExportStatusRequest) returns (GetExportStatusResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // ListMyExports lists the exports the caller started. Any signed-in user.
+  rpc ListMyExports(ListMyExportsRequest) returns (ListMyExportsResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // CancelExport cancels a queued or running export of the caller. Any signed-in user.
+  rpc CancelExport(CancelExportRequest) returns (CancelExportResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // DownloadExport streams the file of a finished export of the caller. Any signed-in user.
+  rpc DownloadExport(DownloadExportRequest) returns (stream DownloadExportResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+
+  // VerifyChain checks the hash chain of the stored events (and tells the first break). Permission:
+  // audit:integrity:verify.
+  rpc VerifyChain(VerifyChainRequest) returns (VerifyChainResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:integrity:verify"]
+    };
+  }
+  // AnonymizeUser removes the personal data (ip, device, user id) of a user from every event, keeping the events
+  // and the chain valid. Called by identity when a user is deleted. Permission: audit:privacy:anonymize.
+  rpc AnonymizeUser(AnonymizeUserRequest) returns (AnonymizeUserResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:privacy:anonymize"]
+    };
+  }
+
+  // ListAlertRules lists the alert rules. Permission: audit:alert:manage.
+  rpc ListAlertRules(ListAlertRulesRequest) returns (ListAlertRulesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:alert:manage"]
+    };
+  }
+  // SetAlertRule creates or replaces an alert rule. Permission: audit:alert:manage.
+  rpc SetAlertRule(SetAlertRuleRequest) returns (SetAlertRuleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:alert:manage"]
+    };
+  }
+  // DeleteAlertRule deletes an alert rule. Permission: audit:alert:manage.
+  rpc DeleteAlertRule(DeleteAlertRuleRequest) returns (DeleteAlertRuleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["audit:alert:manage"]
+    };
+  }
+}
+
+enum Severity {
+  SEVERITY_UNSPECIFIED = 0;
+  SEVERITY_INFO = 1;
+  SEVERITY_WARN = 2;
+  // Delete, void, ownership or access change, balance adjustment, quota or retention change.
+  SEVERITY_CRITICAL = 3;
+}
+
+// Visibility says who may see an event besides administrators.
+enum Visibility {
+  VISIBILITY_UNSPECIFIED = 0;
+  // Only administrators (audit:event:read).
+  VISIBILITY_INTERNAL = 1;
+  // The owner and the admins of the workspace of the event.
+  VISIBILITY_WORKSPACE = 2;
+  // The user of the event (security events of the own account); the workspace owner sees them without the ip.
+  VISIBILITY_SELF = 3;
+}
+
+enum Result {
+  RESULT_UNSPECIFIED = 0;
+  RESULT_SUCCESS = 1;
+  RESULT_FAILURE = 2;
+  RESULT_DENIED = 3;
+}
+
+enum ActorType {
+  ACTOR_TYPE_UNSPECIFIED = 0;
+  ACTOR_TYPE_USER = 1;
+  ACTOR_TYPE_SERVICE = 2;
+  ACTOR_TYPE_SYSTEM = 3;
+}
+
+message Actor {
+  ActorType type = 10;
+  // The user id (type USER), empty for a service or the system. Removed by AnonymizeUser.
+  string id = 20;
+  // The OAuth client the call was made with.
+  string client_id = 30;
+}
+
+message Target {
+  string type = 10;
+  string id = 20;
+}
+
+// EventInput is what a service sends.
+message EventInput {
+  // When it happened (UTC, set by the service); empty means now. An event more than 5 minutes in the future is
+  // rejected.
+  google.protobuf.Timestamp occurred_at = 10;
+  // The service that records it ("billing"); empty means the client id of the caller.
+  string service = 20;
+  // user, workspace, auth, billing, finance, dictionary, audit, ...
+  string category = 30;
+  // category.snake_case_verb, for example billing.payment_voided.
+  string action = 40;
+  Severity severity = 50;
+  Visibility visibility = 60;
+  Result result = 70;
+  Actor actor = 80;
+  string workspace_id = 90;
+  Target target = 100;
+  // Personal data: kept apart from the rest, removed by AnonymizeUser.
+  string ip = 110;
+  string user_agent = 120;
+  string request_id = 130;
+  // The ids and the old/new values of the fields that matter. Never a secret, never free text. Sensitive keys are
+  // removed by the service.
+  google.protobuf.Struct metadata = 140;
+  // The same (service, key) is stored once.
+  string idempotency_key = 150;
+}
+
+message Event {
+  string id = 10;
+  google.protobuf.Timestamp occurred_at = 20;
+  google.protobuf.Timestamp received_at = 30;
+  string service = 40;
+  string category = 50;
+  string action = 60;
+  Severity severity = 70;
+  Visibility visibility = 80;
+  Result result = 90;
+  Actor actor = 100;
+  string workspace_id = 110;
+  Target target = 120;
+  string ip = 130;
+  string user_agent = 140;
+  string request_id = 150;
+  google.protobuf.Struct metadata = 160;
+  string hash = 170;
+}
+
+message RecordEventRequest {
+  EventInput event = 10;
+}
+
+message RecordEventResponse {
+  string id = 10;
+  // True when the (service, idempotency_key) was already stored.
+  bool duplicate = 20;
+}
+
+message RecordEventsRequest {
+  repeated EventInput events = 10;
+}
+
+message RecordResult {
+  string id = 10;
+  bool duplicate = 20;
+  // Empty when stored.
+  string error = 30;
+}
+
+message RecordEventsResponse {
+  // One result per event, in order.
+  repeated RecordResult results = 10;
+}
+
+// EventFilter narrows a list or an export. Empty fields do not filter.
+message EventFilter {
+  string actor_id = 10;
+  string workspace_id = 20;
+  string category = 30;
+  string action = 40;
+  Severity min_severity = 50;
+  string target_type = 60;
+  string target_id = 70;
+  Result result = 80;
+  google.protobuf.Timestamp from = 90;
+  google.protobuf.Timestamp to = 100;
+  string service = 110;
+}
+
+message ListEventsRequest {
+  EventFilter filter = 10;
+  int32 page_size = 20;
+  string page_token = 30;
+}
+
+message ListEventsResponse {
+  repeated Event events = 10;
+  string next_page_token = 20;
+}
+
+message GetEventRequest {
+  string id = 10;
+}
+
+message GetEventResponse {
+  Event event = 10;
+}
+
+message GetActionNamesRequest {}
+
+message ActionName {
+  // The code of the action, such as "finance.transaction_created".
+  string action = 10;
+  // The name by language ("en", "vi").
+  map<string, string> names = 20;
+}
+
+message GetActionNamesResponse {
+  repeated ActionName actions = 10;
+}
+
+message ListMyEventsRequest {
+  google.protobuf.Timestamp from = 10;
+  google.protobuf.Timestamp to = 20;
+  int32 page_size = 30;
+  string page_token = 40;
+}
+
+message ListMyEventsResponse {
+  // Without metadata of other users; only the whitelisted fields of visibility self.
+  repeated Event events = 10;
+  string next_page_token = 20;
+}
+
+message ListWorkspaceEventsRequest {
+  string workspace_id = 10;
+  EventFilter filter = 20;
+  int32 page_size = 30;
+  string page_token = 40;
+}
+
+message ListWorkspaceEventsResponse {
+  repeated Event events = 10;
+  string next_page_token = 20;
+  // The retention that applies to the workspace, in days (0: kept for ever).
+  int32 retention_days = 30;
+}
+
+message CategoryRetention {
+  string category = 10;
+  int32 retention_days = 20;
+}
+
+message WorkspaceRetention {
+  string workspace_id = 10;
+  int32 retention_days = 20;
+}
+
+message GetRetentionRequest {}
+
+message GetRetentionResponse {
+  int32 retention_days = 10;
+  repeated CategoryRetention categories = 20;
+  repeated WorkspaceRetention workspaces = 30;
+  // Bounds of a value, and whether 0 (keep for ever) is accepted.
+  int32 min_days = 40;
+  int32 max_days = 50;
+  bool allow_forever = 60;
+}
+
+message SetRetentionRequest {
+  // 0 keeps for ever (when allowed).
+  int32 retention_days = 10;
+}
+
+message SetRetentionResponse {}
+
+message SetCategoryRetentionRequest {
+  string category = 10;
+  int32 retention_days = 20;
+}
+
+message SetCategoryRetentionResponse {}
+
+message DeleteCategoryRetentionRequest {
+  string category = 10;
+}
+
+message DeleteCategoryRetentionResponse {}
+
+message SetWorkspaceRetentionRequest {
+  string workspace_id = 10;
+  int32 retention_days = 20;
+}
+
+message SetWorkspaceRetentionResponse {}
+
+message DeleteWorkspaceRetentionRequest {
+  string workspace_id = 10;
+}
+
+message DeleteWorkspaceRetentionResponse {}
+
+message RunPurgeNowRequest {}
+
+message RunPurgeNowResponse {}
+
+message GetPurgeStatusRequest {}
+
+message GetPurgeStatusResponse {
+  // none, pending, running, done, failed
+  string state = 10;
+  google.protobuf.Timestamp requested_at = 20;
+  google.protobuf.Timestamp finished_at = 30;
+  int64 deleted = 40;
+  string error = 50;
+}
+
+enum ExportFormat {
+  EXPORT_FORMAT_UNSPECIFIED = 0;
+  EXPORT_FORMAT_CSV = 1;
+  EXPORT_FORMAT_JSONL = 2;
+  EXPORT_FORMAT_PDF = 3;
+}
+
+enum ExportScope {
+  EXPORT_SCOPE_UNSPECIFIED = 0;
+  // Every event (audit:event:export).
+  EXPORT_SCOPE_ADMIN = 1;
+  // One workspace (owner or admin).
+  EXPORT_SCOPE_WORKSPACE = 2;
+  // The own security events.
+  EXPORT_SCOPE_ME = 3;
+}
+
+enum ExportState {
+  EXPORT_STATE_UNSPECIFIED = 0;
+  EXPORT_STATE_QUEUED = 1;
+  EXPORT_STATE_RUNNING = 2;
+  EXPORT_STATE_DONE = 3;
+  EXPORT_STATE_FAILED = 4;
+  EXPORT_STATE_CANCELLED = 5;
+  EXPORT_STATE_EXPIRED = 6;
+}
+
+message Export {
+  string id = 10;
+  ExportScope scope = 20;
+  ExportFormat format = 30;
+  string workspace_id = 40;
+  EventFilter filter = 50;
+  ExportState state = 60;
+  int64 rows_done = 70;
+  int64 rows_total = 80;
+  int64 size_bytes = 90;
+  // SHA-256 of the file, hex.
+  string sha256 = 100;
+  string error = 110;
+  string requested_by = 120;
+  google.protobuf.Timestamp created_at = 130;
+  google.protobuf.Timestamp finished_at = 140;
+  google.protobuf.Timestamp expires_at = 150;
+  string locale = 160;
+}
+
+message StartExportRequest {
+  ExportScope scope = 10;
+  ExportFormat format = 20;
+  // For scope WORKSPACE.
+  string workspace_id = 30;
+  EventFilter filter = 40;
+  // en or vi (the language of the PDF).
+  string locale = 50;
+}
+
+message StartExportResponse {
+  Export export = 10;
+}
+
+message GetExportStatusRequest {
+  string id = 10;
+}
+
+message GetExportStatusResponse {
+  Export export = 10;
+}
+
+message ListMyExportsRequest {
+  int32 page_size = 10;
+  string page_token = 20;
+}
+
+message ListMyExportsResponse {
+  repeated Export exports = 10;
+  string next_page_token = 20;
+}
+
+message CancelExportRequest {
+  string id = 10;
+}
+
+message CancelExportResponse {
+  Export export = 10;
+}
+
+message DownloadExportRequest {
+  string id = 10;
+}
+
+message DownloadExportResponse {
+  // The first message carries filename and size (the gateway names the file and sets Content-Length from them);
+  // every message carries a chunk of data.
+  string filename = 10;
+  int64 size = 20;
+  bytes data = 30;
+}
+
+message VerifyChainRequest {
+  // Limit to events received in this range; empty: everything.
+  google.protobuf.Timestamp from = 10;
+  google.protobuf.Timestamp to = 20;
+}
+
+message VerifyChainResponse {
+  bool ok = 10;
+  int64 checked = 20;
+  // The first problem found (empty when ok): the id of the event and what is wrong.
+  string broken_event_id = 30;
+  string reason = 40;
+}
+
+message AnonymizeUserRequest {
+  string user_id = 10;
+}
+
+message AnonymizeUserResponse {
+  int64 events = 10;
+}
+
+message AlertRule {
+  string id = 10;
+  string name = 20;
+  bool enabled = 30;
+  // The events that count: category and action prefix, minimum severity, result. Empty means any.
+  string category = 40;
+  string action_prefix = 50;
+  Severity min_severity = 60;
+  Result result = 70;
+  // Fire when at least threshold events are seen within window_seconds, grouped by actor (group_by "actor"), by
+  // ip ("ip"), by workspace ("workspace") or all together ("").
+  int32 threshold = 80;
+  int32 window_seconds = 90;
+  string group_by = 100;
+  // Do not fire again for the same group within cooldown_seconds.
+  int32 cooldown_seconds = 110;
+  // The users who get the alert (identity ids). Empty: the administrators who hold audit:event:read cannot be
+  // resolved here, so at least one recipient is needed.
+  repeated string recipient_user_ids = 120;
+}
+
+message ListAlertRulesRequest {}
+
+message ListAlertRulesResponse {
+  repeated AlertRule rules = 10;
+}
+
+message SetAlertRuleRequest {
+  // Empty id creates a rule.
+  AlertRule rule = 10;
+}
+
+message SetAlertRuleResponse {
+  AlertRule rule = 10;
+}
+
+message DeleteAlertRuleRequest {
+  string id = 10;
+}
+
+message DeleteAlertRuleResponse {}

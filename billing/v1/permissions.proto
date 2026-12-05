@@ -21,6 +21,10 @@ option (authz.v1.permissions) = {
       description: "Create and change recurring bill templates"
     },
     {
+      name: "billing:workspace:reset"
+      description: "Delete all the data of a personal workspace (service role used by the workspace service, internal)"
+    },
+    {
       name: "billing:member:read"
       description: "Ask how many bills a member owns (service role used by the workspace service)"
     }

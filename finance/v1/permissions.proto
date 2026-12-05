@@ -25,6 +25,10 @@ option (authz.v1.permissions) = {
       description: "Manage the system categories that every workspace shares (add, rename, restyle, retire)"
     },
     {
+      name: "finance:workspace:reset"
+      description: "Delete all the data of a personal workspace (service role used by the workspace service, internal)"
+    },
+    {
       name: "finance:event:read"
       description: "Read the events of the transactions that another service keeps a record of (service role, internal)"
     }

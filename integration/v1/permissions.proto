@@ -17,6 +17,10 @@ option (authz.v1.permissions) = {
       description: "Define providers: edit their spec, enable them and run the test with a real login"
     },
     {
+      name: "integration:workspace:reset"
+      description: "Delete all the connections and records of a personal workspace (service role used by the workspace service, internal)"
+    },
+    {
       name: "integration:record:read"
       description: "Read the change log and the records of the connections that opted in to the calling app (service role integration_record_reader, internal)"
     }
