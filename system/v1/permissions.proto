@@ -11,6 +11,10 @@ option (authz.v1.permissions) = {
     {
       name: "system:status:read"
       description: "See the status of the applications (ArgoCD) on the admin home page"
+    },
+    {
+      name: "system:maintenance:write"
+      description: "Turn the maintenance mode of the gateway on and off (banner and block) from the admin app"
     }
   ]
 };
