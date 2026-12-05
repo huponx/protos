@@ -23,6 +23,10 @@ option (authz.v1.permissions) = {
     {
       name: "workspace:limits:write"
       description: "Change how many workspaces a user may be in, for everybody and for single users"
+    },
+    {
+      name: "workspace:directory:read"
+      description: "Read the name, kind and members of any workspace (service role workspace_directory_reader used by finance and billing, internal)"
     }
   ]
 };
