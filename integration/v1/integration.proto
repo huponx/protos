@@ -135,6 +135,8 @@ message Provider {
   repeated string kinds = 60;
   bool tested = 70;
   google.protobuf.Timestamp updated_at = 80;
+  // What the provider is about (electricity, water, internet...), from its spec; empty when the spec says nothing.
+  string category = 90;
 }
 
 message ProviderVersion {
@@ -357,6 +359,7 @@ message AdminValidateSpecResponse {
   repeated ProviderField fields = 30;
   repeated string datasets = 40;
   repeated string kinds = 50;
+  string category = 60;
 }
 
 message ListChangesRequest {

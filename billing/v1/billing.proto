@@ -281,6 +281,8 @@ message Bill {
   string source = 310;
   // For an imported bill, the name of the provider it came from (empty when unknown).
   string source_label = 320;
+  // The Finance account the payment form offers first (empty: none). An imported bill gets it from the settings of its connection.
+  string default_account_id = 330;
 }
 
 message Payment {
