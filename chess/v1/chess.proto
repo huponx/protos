@@ -273,8 +273,6 @@ message Game {
   string takeback_offer_by = 20;
 }
 
-
-
 message CreateGameRequest {
   TimeControl time_control = 1;
   // "w", "b" or "random" (default).
@@ -337,8 +335,6 @@ message MakeMoveRequest {
   int64 expected_version = 4;
 }
 
-
-
 message ClaimDrawRequest {
   string game_id = 1;
   // "threefold" or "fifty_move"
@@ -375,7 +371,6 @@ message JoinQueueRequest {
   // Makes a retry return the same ticket.
   string request_id = 3;
 }
-
 
 message QueueStatus {
   string ticket_id = 1;
@@ -503,7 +498,6 @@ message GetDailyResponse {
   // Attempt to submit the solution with (kind "daily"); empty once the day is solved.
   string attempt_id = 6;
 }
-
 
 message LessonResult {
   string lesson_key = 1;
