@@ -161,6 +161,13 @@ service IdentityService {
   rpc SetMyAvatar(SetMyAvatarRequest) returns (SetMyAvatarResponse) {
     option (authz.v1.rule) = {public: true};
   }
+  // GetUserAvatar returns the picture of any user, by id, to any signed-in user (a user token; service tokens are refused):
+  // apps show the other players, members and authors with it. Only the picture is returned, nothing else of the user.
+  // A user without a picture, an unknown id and a deleted or disabled account all answer the same, with an empty avatar,
+  // so the call cannot be used to find out which ids exist.
+  rpc GetUserAvatar(GetUserAvatarRequest) returns (GetUserAvatarResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
   // ChangeMyPassword checks the current password and sets a new one (the password policy applies). Like SetUserPassword it
   // ends every session and token of the user, the caller's too: the user signs in again.
   rpc ChangeMyPassword(ChangeMyPasswordRequest) returns (ChangeMyPasswordResponse) {
@@ -611,6 +618,15 @@ message SetMyAvatarRequest {
 }
 
 message SetMyAvatarResponse {}
+
+message GetUserAvatarRequest {
+  string user_id = 10;
+}
+
+message GetUserAvatarResponse {
+  // The picture as a data URI (like User.avatar); empty when there is none to show.
+  string avatar = 10;
+}
 
 message ChangeMyPasswordRequest {
   string current_password = 10;
