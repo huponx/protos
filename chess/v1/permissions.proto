@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package chess.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/chess/v1;chessv1";
+// Every permission of the chess service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "chess:game:play"
+      description: "Play online chess: create and join games, move, resign, offer and claim draws, and quick pairing"
+    },
+    {
+      name: "chess:game:read"
+      description: "See a game (the players, or a spectator when the game is visible to them)"
+    },
+    {
+      name: "chess:puzzle:play"
+      description: "Solve puzzles, the daily puzzle and the puzzle rating"
+    },
+    {
+      name: "chess:progress:write"
+      description: "Save the learning progress, see the ratings, export and erase the own chess data"
+    },
+    {
+      name: "chess:profile:manage"
+      description: "Manage kid profiles, the parent PIN and graduation codes"
+    },
+    {
+      name: "chess:social:play"
+      description: "Write in the chat of a game and mute users"
+    },
+    {
+      name: "chess:tournament:play"
+      description: "See, join and leave tournaments"
+    },
+    {
+      name: "chess:tournament:create"
+      description: "Create and cancel tournaments"
+    },
+    {
+      name: "chess:content:manage"
+      description: "Create and edit the learning content: courses, lessons and their steps"
+    },
+    {
+      name: "chess:opening:play"
+      description: "Train the opening repertoire"
+    }
+  ]
+};

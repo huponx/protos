@@ -1,0 +1,241 @@
+syntax = "proto3";
+
+package chess.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/chess/v1;chessv1";
+
+// AnalysisService: the review of a game kept on the server. The browser's Stockfish scores the positions; the server checks
+// the shape, recomputes the class and accuracy of every move, names the opening and takes personal puzzles from the
+// player's mistakes.
+service AnalysisService {
+  // SaveAnalysis stores the review of a game (a new one of the same moves replaces the old one). With game_id the game must
+  // be an ended game the caller played, with exactly these moves.
+  rpc SaveAnalysis(SaveAnalysisRequest) returns (SaveAnalysisResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // ListAnalyses lists the caller's analyses, newest first.
+  rpc ListAnalyses(ListAnalysesRequest) returns (ListAnalysesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // GetAnalysis reads one analysis of the caller by id, or the latest one of an online game.
+  rpc GetAnalysis(GetAnalysisRequest) returns (GetAnalysisResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // DeleteAnalysis removes an analysis and its personal puzzles.
+  rpc DeleteAnalysis(DeleteAnalysisRequest) returns (DeleteAnalysisResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // RenameAnalysis gives an analysis of the caller a name to find it by (empty clears it).
+  rpc RenameAnalysis(RenameAnalysisRequest) returns (RenameAnalysisResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // SetAnalysisShare turns the share link on or off.
+  rpc SetAnalysisShare(SetAnalysisShareRequest) returns (SetAnalysisShareResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // GetSharedAnalysis reads an analysis by the token of its share link; any signed-in user may.
+  rpc GetSharedAnalysis(GetSharedAnalysisRequest) returns (GetSharedAnalysisResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // ListMyPuzzles lists the personal puzzles taken from the caller's mistakes (the answer is not in the list).
+  rpc ListMyPuzzles(ListMyPuzzlesRequest) returns (ListMyPuzzlesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // SubmitMyPuzzle checks a move against the engine's move and records the attempt.
+  rpc SubmitMyPuzzle(SubmitMyPuzzleRequest) returns (SubmitMyPuzzleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+}
+
+// Score is the engine's verdict on one position from White's point of view, and the move it prefers there (UCI, empty for a
+// position that has ended).
+message Score {
+  // cp | mate
+  string kind = 1;
+  int32 value = 2;
+  string best = 3;
+}
+
+// MoveReview is the server's verdict on one move (ply 1 is White's first move).
+message MoveReview {
+  int32 ply = 1;
+  // w | b
+  string color = 2;
+  // best | good | inaccuracy | mistake | blunder
+  string cls = 3;
+  double accuracy = 4;
+  // Percentage points of winning chances lost by the move.
+  double win_loss = 5;
+}
+
+message AnalysisSummary {
+  string id = 1;
+  // The online game this reviews; empty for a pasted game and in a shared analysis.
+  string game_id = 2;
+  int32 move_count = 3;
+  double accuracy_white = 4;
+  double accuracy_black = 5;
+  string eco = 6;
+  string opening = 7;
+  string result = 8;
+  // The side the caller played ("w", "b"); empty when both are reviewed.
+  string side = 9;
+  int64 created_at_ms = 10;
+  // Empty when the share link is off.
+  string share_token = 11;
+  // The name the owner gave it; empty when it has none.
+  string title = 12;
+}
+
+message Analysis {
+  AnalysisSummary summary = 1;
+  repeated string moves = 2;
+  // moves + 1 scores.
+  repeated Score positions = 3;
+  repeated MoveReview reviews = 4;
+}
+
+message SaveAnalysisRequest {
+  repeated string moves = 1;
+  repeated Score positions = 2;
+  string game_id = 3;
+  // The side whose mistakes become puzzles: "w", "b", or empty for both. For game_id it is taken from the game.
+  string side = 4;
+  // Must be the algo version of the server, so scores made with other formulas are not mixed in.
+  int32 algo = 5;
+  // An optional name (at most 80 characters). Saving the same game again keeps the old name when this is empty.
+  string title = 6;
+}
+
+message SaveAnalysisResponse {
+  Analysis analysis = 1;
+  // New personal puzzles this save made.
+  int32 puzzles_created = 2;
+}
+
+message ListAnalysesRequest {
+  // The page size (default 50, at most 200).
+  int32 limit = 1;
+  // How many analyses to skip, newest first.
+  int32 offset = 2;
+  // Only analyses whose name, opening or ECO code contains this text (case-insensitive); empty = any.
+  string query = 3;
+  // Only analyses saved at or after this moment (ms since the epoch); 0 = any.
+  int64 since_ms = 4;
+  // A kid profile of the caller (owner, or co-guardian with a valid share) whose analyses to read instead of the caller's
+  // own; read only, and refused while a kid profile is active. Empty = the caller's own.
+  string profile_id = 5;
+}
+
+message ListAnalysesResponse {
+  repeated AnalysisSummary analyses = 1;
+  // The number of analyses that match every filter, before the paging.
+  int32 total = 2;
+}
+
+message GetAnalysisRequest {
+  // One of the two.
+  string id = 1;
+  string game_id = 2;
+  // As in ListAnalysesRequest: read the analysis of a kid profile of the caller.
+  string profile_id = 3;
+}
+
+message GetAnalysisResponse {
+  Analysis analysis = 1;
+}
+
+message DeleteAnalysisRequest {
+  string id = 1;
+}
+
+message DeleteAnalysisResponse {}
+
+message RenameAnalysisRequest {
+  string id = 1;
+  // At most 80 characters after trimming; empty removes the name.
+  string title = 2;
+}
+
+message RenameAnalysisResponse {
+  AnalysisSummary summary = 1;
+}
+
+message SetAnalysisShareRequest {
+  string id = 1;
+  bool enabled = 2;
+}
+
+message SetAnalysisShareResponse {
+  // Empty when turned off.
+  string token = 1;
+}
+
+message GetSharedAnalysisRequest {
+  string token = 1;
+}
+
+message GetSharedAnalysisResponse {
+  Analysis analysis = 1;
+}
+
+message PersonalPuzzle {
+  string id = 1;
+  string fen = 2;
+  // The side to move, who has to find the engine's move.
+  string side = 3;
+  // The move the player made in the game instead.
+  string played = 4;
+  // mistake | blunder
+  string cls = 5;
+  int32 ply = 6;
+  int32 attempts = 7;
+  bool solved = 8;
+  string analysis_id = 9;
+  int64 created_at_ms = 10;
+  // The name and the opening of the analysis the puzzle comes from, to show where the mistake was made.
+  string analysis_title = 11;
+  string analysis_opening = 12;
+}
+
+message ListMyPuzzlesRequest {
+  bool unsolved_only = 1;
+  int32 limit = 2;
+}
+
+message ListMyPuzzlesResponse {
+  repeated PersonalPuzzle puzzles = 1;
+  int32 total = 2;
+  int32 solved = 3;
+}
+
+message SubmitMyPuzzleRequest {
+  string id = 1;
+  string uci = 2;
+}
+
+message SubmitMyPuzzleResponse {
+  bool solved = 1;
+  // The engine's move, given after the attempt.
+  string solution = 2;
+}
