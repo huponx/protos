@@ -1,0 +1,764 @@
+syntax = "proto3";
+
+package chess.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/chess/v1;chessv1";
+
+// Moves are UCI strings ("e2e4", "e7e8q"). Times are milliseconds. A game carries `version`, the number of changes
+// made to it: it is the sequence number of the live events and the guard of MakeMove (expected_version).
+
+// GameService: online games, their clocks and quick pairing.
+service GameService {
+  // CreateGame opens a game as a challenge: for one invited user, or open (quick pairing makes these too).
+  rpc CreateGame(CreateGameRequest) returns (CreateGameResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // JoinGame takes the free seat of an open or invited game.
+  rpc JoinGame(JoinGameRequest) returns (JoinGameResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // GetGame returns the state and the moves of a game.
+  rpc GetGame(GetGameRequest) returns (GetGameResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // ListMyGames lists the games the user plays, newest first.
+  rpc ListMyGames(ListMyGamesRequest) returns (ListMyGamesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // Ready is the handshake of a player: when both are ready the game starts and White's clock runs.
+  rpc Ready(ReadyRequest) returns (ReadyResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // MakeMove plays a move. client_move_id makes a retry return the original result; expected_version rejects a stale client.
+  rpc MakeMove(MakeMoveRequest) returns (MakeMoveResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  rpc Resign(ResignRequest) returns (ResignResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // Abort ends a game that has not really started (no move of the opponent yet) with no result.
+  rpc Abort(AbortRequest) returns (AbortResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // OfferDraw offers a draw; it only counts when the opponent accepts (RespondDraw).
+  rpc OfferDraw(OfferDrawRequest) returns (OfferDrawResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  rpc RespondDraw(RespondDrawRequest) returns (RespondDrawResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // OfferTakeback asks the opponent to undo the caller's last move (only right after moving; not in a tournament game).
+  rpc OfferTakeback(OfferTakebackRequest) returns (OfferTakebackResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // RespondTakeback accepts (the move is removed, the mover gets its clock back) or declines the offer.
+  rpc RespondTakeback(RespondTakebackRequest) returns (RespondTakebackResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // ClaimDraw claims a draw by threefold repetition or the 50-move rule. No consent is needed: a valid claim ends the game
+  // at once, an invalid one leaves it as it is (valid = false in the reply).
+  rpc ClaimDraw(ClaimDrawRequest) returns (ClaimDrawResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // ClaimTimeout claims the win when the clock of the opponent has run out.
+  rpc ClaimTimeout(ClaimTimeoutRequest) returns (ClaimTimeoutResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // WatchGame streams the events of a game after `after_version` (the Last-Event-ID of SSE): the missed events first, then
+  // the live ones, with a heartbeat. Every event carries the whole state, so a client that missed some can simply take the latest.
+  rpc WatchGame(WatchGameRequest) returns (stream WatchGameResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // JoinQueue puts the user in the quick pairing queue (or returns the current ticket).
+  rpc JoinQueue(JoinQueueRequest) returns (JoinQueueResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // PollQueue keeps the ticket alive (heartbeat) and tells whether a game was found.
+  rpc PollQueue(PollQueueRequest) returns (PollQueueResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  rpc LeaveQueue(LeaveQueueRequest) returns (LeaveQueueResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+}
+
+// PuzzleService: puzzles, the puzzle rating, the daily puzzle and its streak.
+service PuzzleService {
+  // NextPuzzle picks a puzzle for the session kind near the user's puzzle rating.
+  rpc NextPuzzle(NextPuzzleRequest) returns (NextPuzzleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // SubmitPuzzle checks the moves the user played and updates the rating (once per puzzle) and the review schedule.
+  rpc SubmitPuzzle(SubmitPuzzleRequest) returns (SubmitPuzzleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // ListPuzzleThemes lists the themes of the puzzle set with their sizes (themed training, mate in N).
+  rpc ListPuzzleThemes(ListPuzzleThemesRequest) returns (ListPuzzleThemesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // GetDailyStatus is the portal widget: today's solved flag and the streak, without the puzzle and without opening an attempt.
+  rpc GetDailyStatus(GetDailyStatusRequest) returns (GetDailyStatusResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // GetDaily returns the puzzle of a UTC date (today by default) and the streak of the user.
+  rpc GetDaily(GetDailyRequest) returns (GetDailyResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // StartRush opens a timed run (3 minutes, 3 strikes). The server keeps the time: answers after the deadline do not count.
+  rpc StartRush(StartRushRequest) returns (StartRushResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // EndRush ends a run now (idempotent) and returns its result.
+  rpc EndRush(EndRushRequest) returns (EndRushResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // GetRushStats is the best score and the latest runs of the active profile.
+  rpc GetRushStats(GetRushStatsRequest) returns (GetRushStatsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+}
+
+// ProgressService: learning progress, ratings and the user's own data.
+service ProgressService {
+  rpc GetLearnProgress(GetLearnProgressRequest) returns (GetLearnProgressResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  rpc CompleteLesson(CompleteLessonRequest) returns (CompleteLessonResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  rpc GetRatings(GetRatingsRequest) returns (GetRatingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // GetStats is the progress page: results, rating history, weak themes, activity and badges (the account itself, not a kid).
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // ExportMyData returns everything kept about the user as JSON.
+  rpc ExportMyData(ExportMyDataRequest) returns (ExportMyDataResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // EraseMyData deletes the user's chess data (idempotent). Games with another player are anonymised for the opponent.
+  rpc EraseMyData(EraseMyDataRequest) returns (EraseMyDataResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+}
+
+message TimeControl {
+  int64 initial_ms = 1;
+  int64 increment_ms = 2;
+}
+
+message Clock {
+  int64 white_ms = 1;
+  int64 black_ms = 2;
+  // "w" or "b": whose clock runs, empty when no clock runs.
+  string turn = 3;
+  // The server's time (unix ms) when these values were true, so a client can tick locally from it.
+  int64 server_now_ms = 4;
+}
+
+message Outcome {
+  // "1-0", "0-1" or "1/2-1/2"; empty for an aborted game.
+  string result = 1;
+  // CHECKMATE, STALEMATE, ... (the Termination names of the rules engine).
+  string termination = 2;
+}
+
+message Seat {
+  // Empty while the seat is free. The opponent of an erased user is shown as empty too.
+  string user_id = 1;
+  int32 rating = 2;
+  bool ready = 3;
+  // The display name of the player (empty while the seat is free, for an erased or disabled account).
+  string name = 4;
+  // How the rating moved with this game (after - before); only when has_rating_change (a rated game that ended with a result).
+  int32 rating_change = 5;
+  bool has_rating_change = 6;
+}
+
+message Game {
+  string id = 1;
+  // waiting | active | ended
+  string status = 2;
+  Seat white = 3;
+  Seat black = 4;
+  TimeControl time_control = 5;
+  bool rated = 6;
+  // private | workspace | friends | public
+  string visibility = 7;
+  int64 version = 8;
+  string fen = 9;
+  repeated string moves = 10;
+  Clock clock = 11;
+  Outcome outcome = 12;
+  // Who offered a draw that is still open ("w"/"b"), empty if none.
+  string draw_offer_by = 13;
+  // The user invited to this game, if any.
+  string invited_user_id = 14;
+  string category = 15;
+  int64 created_at_ms = 16;
+  // challenge | queue | tournament
+  string source = 17;
+  // Set for a game of a tournament.
+  string tournament_id = 18;
+  // Set for a game with visibility "workspace": its members can see it, join it and watch it.
+  string workspace_id = 19;
+  // Who asked to take back the last move and has not been answered yet ("w"/"b"), empty if none.
+  string takeback_offer_by = 20;
+}
+
+
+
+message CreateGameRequest {
+  TimeControl time_control = 1;
+  // "w", "b" or "random" (default).
+  string color = 2;
+  bool rated = 3;
+  string visibility = 4;
+  string invited_user_id = 5;
+  // Makes a retry return the game created the first time.
+  string request_id = 6;
+  // Required for visibility "workspace": the caller must be a member.
+  string workspace_id = 7;
+}
+
+message CreateGameResponse {
+  Game game = 1;
+}
+
+message ListMyGamesRequest {
+  // active | ended | all (default)
+  string filter = 1;
+  // The page size (default 30, at most 100).
+  int32 limit = 2;
+  // How many games to skip, newest first.
+  int32 offset = 3;
+  // bullet | blitz | rapid | classical | daily; empty = any.
+  string speed = 4;
+  // win | draw | loss, from the caller's side; empty = any.
+  string result = 5;
+  // Only games created at or after this moment (ms since the epoch); 0 = any.
+  int64 since_ms = 6;
+  // Only games against an opponent whose name contains this text (case-insensitive); empty = any.
+  string opponent = 7;
+  // challenge | queue | tournament; empty = any.
+  string source = 8;
+}
+
+// The numbers of the finished games that match every filter of the request but `result`.
+message GamesSummary {
+  int32 wins = 1;
+  int32 draws = 2;
+  int32 losses = 3;
+  // Wins in a row, counted from the newest game (up to 100).
+  int32 streak = 4;
+  // The caller's rating in the newest of those games; 0 when there is none.
+  int32 rating = 5;
+}
+
+message ListMyGamesResponse {
+  repeated Game games = 1;
+  // The number of games that match every filter, before the paging.
+  int32 total = 2;
+  GamesSummary summary = 3;
+}
+
+message MakeMoveRequest {
+  string game_id = 1;
+  string uci = 2;
+  string client_move_id = 3;
+  // The version the client saw; 0 means do not check.
+  int64 expected_version = 4;
+}
+
+
+
+message ClaimDrawRequest {
+  string game_id = 1;
+  // "threefold" or "fifty_move"
+  string reason = 2;
+  // A legal move the claimant intends to play; the claim is about the position it would create. It is not played.
+  string intended_uci = 3;
+  string client_action_id = 4;
+}
+
+message ClaimDrawResponse {
+  bool valid = 1;
+  // The claim vocabulary of the rules engine: ok, not_your_turn, threefold_not_reached, ...
+  string code = 2;
+  Game game = 3;
+}
+
+message WatchGameRequest {
+  string game_id = 1;
+  int64 after_version = 2;
+}
+
+message WatchGameResponse {
+  // The game version this event produced; also the SSE id.
+  int64 game_version = 1;
+  // started | move | resigned | draw_offered | draw_declined | ended | ready | joined | aborted | snapshot | heartbeat
+  string type = 2;
+  // The state after the event (always set, except for a heartbeat).
+  Game game = 3;
+}
+
+message JoinQueueRequest {
+  TimeControl time_control = 1;
+  bool rated = 2;
+  // Makes a retry return the same ticket.
+  string request_id = 3;
+}
+
+
+message QueueStatus {
+  string ticket_id = 1;
+  // waiting | matched | cancelled | expired
+  string status = 2;
+  // Set once matched.
+  string game_id = 3;
+  // How far the rating range has widened (grows while waiting).
+  int32 range = 4;
+}
+
+message Puzzle {
+  string id = 1;
+  string fen = 2;
+  // Lichess format: moves[0] is the opponent's move that opens the puzzle, the last move is the user's.
+  repeated string moves = 3;
+  int32 rating = 4;
+  repeated string themes = 5;
+}
+
+message NextPuzzleRequest {
+  // rated | training | review. A rush puzzle is asked with rush_id instead.
+  string kind = 1;
+  string theme = 2;
+  // The run of a rush: the next puzzle is harder the higher the score.
+  string rush_id = 3;
+}
+
+message NextPuzzleResponse {
+  Puzzle puzzle = 1;
+  string attempt_id = 2;
+  int32 user_rating = 3;
+  // For a rush: the state of the run (over = true gives no puzzle).
+  RushRun rush = 4;
+}
+
+// RushRun is a timed run of puzzles.
+message RushRun {
+  string id = 1;
+  // The moment (unix ms, server clock) the run is over; server_now_ms is the server's time, to tick from.
+  int64 deadline_ms = 2;
+  int64 server_now_ms = 3;
+  int32 score = 4;
+  int32 strikes = 5;
+  bool over = 6;
+}
+
+message StartRushRequest {}
+
+message StartRushResponse {
+  RushRun run = 1;
+}
+
+message EndRushRequest {
+  string run_id = 1;
+}
+
+message EndRushResponse {
+  RushRun run = 1;
+}
+
+message GetRushStatsRequest {}
+
+message GetRushStatsResponse {
+  int32 best = 1;
+  int32 runs = 2;
+  repeated RushRun latest = 3;
+}
+
+message SubmitPuzzleRequest {
+  string puzzle_id = 1;
+  string attempt_id = 2;
+  // rated | daily | training | rush | review
+  string kind = 3;
+  // The moves the user played, in order (the user's side only).
+  repeated string moves = 4;
+  int64 time_ms = 5;
+  int32 hints_used = 6;
+}
+
+message SubmitPuzzleResponse {
+  bool solved = 1;
+  // True when this attempt changed the rating (the first attempt of a puzzle only).
+  bool rated = 2;
+  int32 rating_change = 3;
+  int32 new_rating = 4;
+  // The solution when the attempt failed.
+  repeated string solution = 5;
+  // For a rush attempt: the run after this answer (over = true: it did not count, or it ended).
+  RushRun rush = 6;
+}
+
+message ListPuzzleThemesRequest {}
+
+message PuzzleTheme {
+  string theme = 1;
+  int32 count = 2;
+}
+
+message ListPuzzleThemesResponse {
+  repeated PuzzleTheme themes = 1;
+}
+
+message GetDailyStatusRequest {}
+
+message GetDailyStatusResponse {
+  // UTC date of today.
+  string date = 1;
+  bool solved = 2;
+  int32 streak = 3;
+  int32 best_streak = 4;
+}
+
+message GetDailyRequest {
+  // YYYY-MM-DD (UTC); empty = today.
+  string date = 1;
+}
+
+message GetDailyResponse {
+  string date = 1;
+  Puzzle puzzle = 2;
+  bool solved = 3;
+  int32 streak = 4;
+  int32 best_streak = 5;
+  // Attempt to submit the solution with (kind "daily"); empty once the day is solved.
+  string attempt_id = 6;
+}
+
+
+message LessonResult {
+  string lesson_key = 1;
+  int32 stars = 2;
+  int64 completed_at_ms = 3;
+}
+
+message LearnProgress {
+  repeated LessonResult lessons = 1;
+}
+
+message CompleteLessonRequest {
+  string profile_id = 1;
+  string lesson_key = 2;
+  int32 mistakes = 3;
+}
+
+message GetRatingsRequest {}
+
+message Rating {
+  // bullet | blitz | rapid | classical | daily | puzzle
+  string category = 1;
+  int32 rating = 2;
+  int32 deviation = 3;
+  int32 games = 4;
+}
+
+message GetRatingsResponse {
+  repeated Rating ratings = 1;
+}
+
+message GetStatsRequest {
+  // How far back the rating history and the activity go (default 180, at most 730).
+  int32 days = 1;
+}
+
+// Wins, draws and losses of one slice ("white", "black", "blitz", "all", ...).
+message ResultCount {
+  string key = 1;
+  int32 wins = 2;
+  int32 draws = 3;
+  int32 losses = 4;
+}
+
+message RatingPoint {
+  string category = 1;
+  int32 rating = 2;
+  int64 at_ms = 3;
+}
+
+message ThemeStat {
+  string theme = 1;
+  int32 attempts = 2;
+  int32 solved = 3;
+}
+
+message ActivityDay {
+  // yyyy-mm-dd (UTC)
+  string date = 1;
+  // puzzles answered plus lessons finished that day
+  int32 count = 2;
+}
+
+message Badge {
+  string key = 1;
+  bool earned = 2;
+  int32 progress = 3;
+  int32 target = 4;
+  // a lucide icon name (the server keeps the list of the allowed ones)
+  string icon = 5;
+  // the name by language code ("vi", "en")
+  map<string, string> names = 6;
+}
+
+// Where the player loses points in one phase of the game, from the analyses they saved.
+message PhaseStat {
+  // opening (plies 1-20) | middlegame (21-60) | endgame (61+)
+  string phase = 1;
+  int32 moves = 2;
+  // mistakes and blunders
+  int32 errors = 3;
+  int32 blunders = 4;
+  // mean loss of win percentage per move
+  double avg_loss = 5;
+}
+
+message OpeningStat {
+  string eco = 1;
+  string name = 2;
+  int32 games = 3;
+  int32 wins = 4;
+  int32 draws = 5;
+  // mean accuracy of the player's moves, 0-100
+  double accuracy = 6;
+}
+
+message GetStatsResponse {
+  ResultCount overall = 1;
+  repeated ResultCount by_color = 2;
+  repeated ResultCount by_category = 3;
+  repeated RatingPoint rating_history = 4;
+  // Themes with at least 3 answered puzzles, weakest first.
+  repeated ThemeStat themes = 5;
+  repeated ActivityDay activity = 6;
+  int32 streak = 7;
+  int32 best_streak = 8;
+  repeated Badge badges = 9;
+  // Weaknesses from the saved analyses (only analyses of a known side count).
+  int32 analysed_games = 10;
+  double blunders_per_game = 11;
+  repeated PhaseStat phases = 12;
+  // Openings played at least twice, weakest (lowest accuracy) first.
+  repeated OpeningStat openings = 13;
+  // Time trouble, from the clocks of the ended online games with a clock (daily games excluded): the games the player
+  // ended with less than 10% of the starting time (or under 10 seconds) left, and the games lost on time.
+  int32 timed_games = 14;
+  int32 time_trouble_games = 15;
+  int32 timeout_losses = 16;
+}
+
+message ExportMyDataRequest {}
+
+message ExportMyDataResponse {
+  string json = 1;
+}
+
+message EraseMyDataRequest {}
+
+message EraseMyDataResponse {
+  int32 games_anonymised = 1;
+  int32 games_deleted = 2;
+}
+
+message JoinGameRequest {
+  string game_id = 1;
+}
+
+message JoinGameResponse {
+  Game game = 1;
+}
+
+message GetGameRequest {
+  string game_id = 1;
+}
+
+message GetGameResponse {
+  Game game = 1;
+}
+
+message ReadyRequest {
+  string game_id = 1;
+}
+
+message ReadyResponse {
+  Game game = 1;
+}
+
+message MakeMoveResponse {
+  Game game = 1;
+}
+
+message ResignRequest {
+  string game_id = 1;
+  string client_action_id = 2;
+}
+
+message ResignResponse {
+  Game game = 1;
+}
+
+message AbortRequest {
+  string game_id = 1;
+  string client_action_id = 2;
+}
+
+message AbortResponse {
+  Game game = 1;
+}
+
+message OfferDrawRequest {
+  string game_id = 1;
+  string client_action_id = 2;
+}
+
+message OfferTakebackRequest {
+  string game_id = 1;
+  string client_action_id = 2;
+}
+
+message OfferTakebackResponse {
+  Game game = 1;
+}
+
+message RespondTakebackRequest {
+  string game_id = 1;
+  bool accept = 2;
+  string client_action_id = 3;
+}
+
+message RespondTakebackResponse {
+  Game game = 1;
+}
+
+message OfferDrawResponse {
+  Game game = 1;
+}
+
+message RespondDrawResponse {
+  Game game = 1;
+}
+
+message ClaimTimeoutRequest {
+  string game_id = 1;
+  string client_action_id = 2;
+}
+
+message ClaimTimeoutResponse {
+  Game game = 1;
+}
+
+message JoinQueueResponse {
+  QueueStatus status = 1;
+}
+
+message PollQueueResponse {
+  QueueStatus status = 1;
+}
+
+message LeaveQueueRequest {
+  string ticket_id = 1;
+}
+
+message LeaveQueueResponse {
+  QueueStatus status = 1;
+}
+
+message GetLearnProgressResponse {
+  LearnProgress progress = 1;
+}
+
+message CompleteLessonResponse {
+  LearnProgress progress = 1;
+}
+
+message RespondDrawRequest {
+  string game_id = 1;
+  bool accept = 2;
+  string client_action_id = 3;
+}
+
+message PollQueueRequest {
+  string ticket_id = 1;
+}
+
+message GetLearnProgressRequest {
+  // The learner (a profile); empty = the account itself.
+  string profile_id = 1;
+}

@@ -1,0 +1,1365 @@
+syntax = "proto3";
+
+package chess.v1;
+
+import "authz/v1/options.proto";
+import "chess/v1/chess.proto";
+
+option go_package = "github.com/huponx/protogen/chess/v1;chessv1";
+
+// Kid profiles with a parent PIN checked by the server, chat and spectators, tournaments and the opening trainer.
+// While a kid profile is active the server only answers the calls a kid may make (an allowlist in the service); every
+// other call fails with the reason "kid_mode".
+
+// ProfileService: kid profiles under an account, the parent PIN and graduation to an account of the child's own.
+service ProfileService {
+  // GetProfiles lists the kid profiles, which one is active (empty = the adult) and whether a PIN is set.
+  rpc GetProfiles(GetProfilesRequest) returns (GetProfilesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // SetParentPin sets the PIN (4-8 digits) or changes it (old_pin required once one is set). Not allowed in kid mode.
+  rpc SetParentPin(SetParentPinRequest) returns (SetParentPinResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // CreateProfile adds a kid profile (a PIN must be set first, at most 8 profiles). Not allowed in kid mode.
+  rpc CreateProfile(CreateProfileRequest) returns (CreateProfileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // DeleteProfile removes a kid profile and its progress (needs the PIN). Not allowed in kid mode.
+  rpc DeleteProfile(DeleteProfileRequest) returns (DeleteProfileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // SwitchProfile makes a kid profile active, or the adult (profile_id empty). Leaving a kid profile needs the PIN.
+  rpc SwitchProfile(SwitchProfileRequest) returns (SwitchProfileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // InviteGuardian asks a member of a family workspace (that the owner is in too) to look after the profile as a
+  // co-guardian. The owner's PIN is required. The person must accept (ListProfileInvites, RespondProfileInvite).
+  rpc InviteGuardian(InviteGuardianRequest) returns (InviteGuardianResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // ListProfileInvites lists the pending invites the caller can answer and the ones they sent.
+  rpc ListProfileInvites(ListProfileInvitesRequest) returns (ListProfileInvitesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // RespondProfileInvite accepts (a parent PIN of the caller's own must be set) or declines an invite.
+  rpc RespondProfileInvite(RespondProfileInviteRequest) returns (RespondProfileInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // CancelProfileInvite withdraws a pending invite of the owner.
+  rpc CancelProfileInvite(CancelProfileInviteRequest) returns (CancelProfileInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // RemoveGuardian ends a share: the owner removes a guardian, or a guardian leaves (user_id "me").
+  rpc RemoveGuardian(RemoveGuardianRequest) returns (RemoveGuardianResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // RenameProfile changes the nickname: the owner or a co-guardian.
+  rpc RenameProfile(RenameProfileRequest) returns (RenameProfileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // CreateGraduationCode makes a one-time code (7 days) the child redeems on an account of their own. Needs the PIN.
+  rpc CreateGraduationCode(CreateGraduationCodeRequest) returns (CreateGraduationCodeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // RedeemGraduationCode moves the progress of a kid profile to the caller's account. Wrong codes are rate-limited.
+  rpc RedeemGraduationCode(RedeemGraduationCodeRequest) returns (RedeemGraduationCodeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // CreateTransferCode makes a one-time code (72 hours) with which another adult account takes the kid profile over. Needs the PIN.
+  rpc CreateTransferCode(CreateTransferCodeRequest) returns (CreateTransferCodeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+  // RedeemTransferCode makes the caller the owner of the profile with all it learned; the previous owner loses it. The caller needs a parent PIN.
+  rpc RedeemTransferCode(RedeemTransferCodeRequest) returns (RedeemTransferCodeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:profile:manage"]
+    };
+  }
+}
+
+// SocialService: spectating, chat and the workspace leaderboard.
+service SocialService {
+  // ListPublicGames lists the public games being played, which anybody can watch with WatchGame.
+  rpc ListPublicGames(ListPublicGamesRequest) returns (ListPublicGamesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // ListWorkspaceGames lists the open and live games of a workspace the caller is a member of.
+  rpc ListWorkspaceGames(ListWorkspaceGamesRequest) returns (ListWorkspaceGamesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // GetWorkspaceLeaderboard ranks the members of a workspace by their rating (members only, names from the directory).
+  rpc GetWorkspaceLeaderboard(GetWorkspaceLeaderboardRequest) returns (GetWorkspaceLeaderboardResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // GetSettings returns the preferences of the user (a JSON object; "{}" when none was saved yet).
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // UpdateSettings merges the given keys into the preferences of the user and returns the result.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // GetQueueCooldown tells until when quick pairing is closed after no-shows (0 = open).
+  rpc GetQueueCooldown(GetQueueCooldownRequest) returns (GetQueueCooldownResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+  // SendMessage writes to the chat of a game; only its two players may (300 characters, 5 per 10 seconds).
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // ListMessages reads the chat of a game after a sequence number; whoever may see the game may read it.
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:read"]
+    };
+  }
+  // SetMute hides the messages of a user for the caller (or shows them again).
+  rpc SetMute(SetMuteRequest) returns (SetMuteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // Heartbeat says the user is online (the web app beats once a minute while it is open).
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // ListWorkspacePresence says which members of a workspace the caller belongs to are online (members only).
+  rpc ListWorkspacePresence(ListWorkspacePresenceRequest) returns (ListWorkspacePresenceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // ListFriends lists friends, requests to answer and requests waiting for an answer, plus the users the caller blocked.
+  rpc ListFriends(ListFriendsRequest) returns (ListFriendsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // RequestFriend asks a user to be a friend; when they had asked the caller already, the two become friends.
+  rpc RequestFriend(RequestFriendRequest) returns (RequestFriendResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // RespondFriend accepts or declines a request.
+  rpc RespondFriend(RespondFriendRequest) returns (RespondFriendResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // RemoveFriend ends a friendship or withdraws a request.
+  rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // SetBlock blocks a user (ends the friendship, withdraws open challenges, refuses new ones) or unblocks them.
+  rpc SetBlock(SetBlockRequest) returns (SetBlockResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // ListChallenges lists the invitations waiting for the caller and the ones the caller sent.
+  rpc ListChallenges(ListChallengesRequest) returns (ListChallengesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:social:play"]
+    };
+  }
+  // Rematch invites the opponent of an ended game to another one, colours swapped.
+  rpc Rematch(RematchRequest) returns (RematchResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:game:play"]
+    };
+  }
+}
+
+// TournamentService: tournaments in three formats (Swiss, round robin, knockout), with a lifecycle, registration
+// management, organizers and arbiters. What a caller may do depends on their role in the tournament (organizer,
+// co-organizer, arbiter, participant, spectator, or an admin of the workspace), which the service checks; the permissions
+// below only say who may use the feature. See chess/docs/tournaments.md.
+service TournamentService {
+  // CreateTournament makes a tournament. Without a phase it opens the registration and registers the creator (the first version of the API).
+  rpc CreateTournament(CreateTournamentRequest) returns (CreateTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // ListTournaments lists the tournaments the caller may see (and those of a workspace the caller is a member of).
+  rpc ListTournaments(ListTournamentsRequest) returns (ListTournamentsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+  // GetTournament returns a tournament with its standings and pairings.
+  rpc GetTournament(GetTournamentRequest) returns (GetTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+  rpc JoinTournament(JoinTournamentRequest) returns (JoinTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+  rpc WithdrawTournament(WithdrawTournamentRequest) returns (WithdrawTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+  // CancelTournament cancels a tournament (its organizers).
+  rpc CancelTournament(CancelTournamentRequest) returns (CancelTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // UpdateTournament changes the settings; what the phase has frozen is refused.
+  rpc UpdateTournament(UpdateTournamentRequest) returns (UpdateTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // TransitionTournament moves the tournament to another phase (publish, open or close the registration, start, pause, resume, complete, cancel).
+  rpc TransitionTournament(TransitionTournamentRequest) returns (TransitionTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // ListParticipants lists the registrations (all of them for the organizers, the confirmed ones for everybody else).
+  rpc ListParticipants(ListParticipantsRequest) returns (ListParticipantsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+  // ReviewRegistration approves or rejects a registration that waits for the organizer.
+  rpc ReviewRegistration(ReviewRegistrationRequest) returns (ReviewRegistrationResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  rpc InviteToTournament(InviteToTournamentRequest) returns (InviteToTournamentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  rpc DisqualifyPlayer(DisqualifyPlayerRequest) returns (DisqualifyPlayerResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // SetSeeds gives the seeds the organizer chose (used when the tournament seeds by hand).
+  rpc SetSeeds(SetSeedsRequest) returns (SetSeedsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // SetOrganizer makes a user a co-organizer or an arbiter (the organizer only).
+  rpc SetOrganizer(SetOrganizerRequest) returns (SetOrganizerResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  rpc RemoveOrganizer(RemoveOrganizerRequest) returns (RemoveOrganizerResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:create"]
+    };
+  }
+  // SetMatchResult records the decision of an arbiter about a match (it never touches the game).
+  rpc SetMatchResult(SetMatchResultRequest) returns (SetMatchResultResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+  // DisputeMatch reports a problem with a match: the tournament waits for an arbiter.
+  rpc DisputeMatch(DisputeMatchRequest) returns (DisputeMatchResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:tournament:play"]
+    };
+  }
+}
+
+// ContentService: what the Learn page teaches. Learners read the published documents; the administrator writes them.
+// A document is a lesson (steps), a topic (an ordered list of lessons) or a learning path (a level and an ordered list of
+// topics). Topics and paths refer to the others by id, so one lesson can be in many topics and one topic in many paths.
+service ContentService {
+  // ListContent returns the published (not archived) documents of every kind, in order.
+  rpc ListContent(ListContentRequest) returns (ListContentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:progress:write"]
+    };
+  }
+  // ListContentAdmin returns every document, archived ones too.
+  rpc ListContentAdmin(ListContentAdminRequest) returns (ListContentAdminResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // ListBadges returns the rules of every badge, retired ones too, and what the admin app may choose from.
+  rpc ListBadges(ListBadgesRequest) returns (ListBadgesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // SaveBadge creates a badge (version 0) or replaces it (the version read, else the answer is a conflict).
+  rpc SaveBadge(SaveBadgeRequest) returns (SaveBadgeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // SaveContent creates a document (version 0) or replaces it (the version read, else the answer is a conflict).
+  rpc SaveContent(SaveContentRequest) returns (SaveContentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+}
+
+// PuzzleAdminService: the administrator fills and checks the puzzle set that the Puzzles page draws from. The set is the Lichess
+// puzzle database (CC0): the admin app reads the CSV file and sends it in batches.
+service PuzzleAdminService {
+  // GetPuzzleStats says how big the puzzle set is and what it holds.
+  rpc GetPuzzleStats(GetPuzzleStatsRequest) returns (GetPuzzleStatsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // ImportPuzzles adds or updates (by id) the valid puzzles of a batch and reports the ones it left out and why.
+  rpc ImportPuzzles(ImportPuzzlesRequest) returns (ImportPuzzlesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+}
+
+// OpeningService: the opening trainer, a repertoire of main lines with spaced repetition.
+service OpeningService {
+  // ListOpenings returns the repertoire with the progress of the active profile.
+  rpc ListOpenings(ListOpeningsRequest) returns (ListOpeningsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:opening:play"]
+    };
+  }
+  // ReviewOpening records one run of a line (perfect = no mistake) and schedules the next review.
+  rpc ReviewOpening(ReviewOpeningRequest) returns (ReviewOpeningResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:opening:play"]
+    };
+  }
+  // GetRepertoire returns My Repertoire: the lines the learner kept, each with its progress, its two statuses, its notes,
+  // and the summary the progress ring shows.
+  rpc GetRepertoire(GetRepertoireRequest) returns (GetRepertoireResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:opening:play"]
+    };
+  }
+  // SetRepertoireLine adds a line to My Repertoire, removes it (its notes go with it) or stars it; it answers with the
+  // whole repertoire.
+  rpc SetRepertoireLine(SetRepertoireLineRequest) returns (GetRepertoireResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:opening:play"]
+    };
+  }
+  // SetMoveNote writes the note and the mark of one move of a line; an empty note and mark deletes them.
+  rpc SetMoveNote(SetMoveNoteRequest) returns (SetMoveNoteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:opening:play"]
+    };
+  }
+}
+
+// ---- profiles ----------------------------------------------------------------------------------------------------
+
+message KidProfile {
+  string id = 1;
+  string name = 2;
+  string avatar = 3;
+  int64 created_at_ms = 4;
+  // True once the child took the progress to an account of their own.
+  bool graduated = 5;
+  // owner (the caller owns it) | guardian (the caller looks after it with the owner).
+  string role = 6;
+  // For a guardian: who owns it. For the owner: the co-guardians.
+  Guardian owner = 7;
+  repeated Guardian guardians = 8;
+}
+
+// A person who looks after a kid profile; the name comes from the directory and may be empty.
+message Guardian {
+  string user_id = 1;
+  string name = 2;
+}
+
+message GuardianInvite {
+  string id = 1;
+  string profile_id = 2;
+  string profile_name = 3;
+  Guardian from = 4;
+  Guardian to = 5;
+  string workspace_id = 6;
+  int64 expires_at_ms = 7;
+}
+
+message ProfilesState {
+  repeated KidProfile profiles = 1;
+  // The active kid profile; empty = the adult.
+  string active_profile_id = 2;
+  bool pin_set = 3;
+  // Set while the PIN is locked after too many wrong tries (unix ms).
+  int64 pin_locked_until_ms = 4;
+}
+
+message GetProfilesRequest {}
+
+message GetProfilesResponse {
+  ProfilesState state = 1;
+}
+
+message SetParentPinRequest {
+  string old_pin = 1;
+  string new_pin = 2;
+}
+
+message SetParentPinResponse {
+  ProfilesState state = 1;
+}
+
+message CreateProfileRequest {
+  string name = 1;
+  string avatar = 2;
+}
+
+message CreateProfileResponse {
+  KidProfile profile = 1;
+  ProfilesState state = 2;
+}
+
+message DeleteProfileRequest {
+  string profile_id = 1;
+  string pin = 2;
+}
+
+message DeleteProfileResponse {
+  ProfilesState state = 1;
+}
+
+message SwitchProfileRequest {
+  // Empty = the adult.
+  string profile_id = 1;
+  string pin = 2;
+}
+
+message SwitchProfileResponse {
+  ProfilesState state = 1;
+}
+
+message CreateGraduationCodeRequest {
+  string profile_id = 1;
+  string pin = 2;
+}
+
+message CreateGraduationCodeResponse {
+  string code = 1;
+  int64 expires_at_ms = 2;
+}
+
+message RedeemGraduationCodeRequest {
+  string code = 1;
+}
+
+message RedeemGraduationCodeResponse {
+  KidProfile profile = 1;
+  // How many lessons and opening lines were taken over.
+  int32 items_copied = 2;
+}
+
+message CreateTransferCodeRequest {
+  string profile_id = 1;
+  string pin = 2;
+}
+
+message CreateTransferCodeResponse {
+  string code = 1;
+  int64 expires_at_ms = 2;
+}
+
+message InviteGuardianRequest {
+  string profile_id = 1;
+  string workspace_id = 2;
+  string user_id = 3;
+  string pin = 4;
+}
+
+message InviteGuardianResponse {
+  GuardianInvite invite = 1;
+}
+
+message ListProfileInvitesRequest {}
+
+message ListProfileInvitesResponse {
+  repeated GuardianInvite incoming = 1;
+  repeated GuardianInvite outgoing = 2;
+}
+
+message RespondProfileInviteRequest {
+  string invite_id = 1;
+  bool accept = 2;
+}
+
+message RespondProfileInviteResponse {
+  ProfilesState state = 1;
+}
+
+message CancelProfileInviteRequest {
+  string invite_id = 1;
+}
+
+message CancelProfileInviteResponse {}
+
+message RemoveGuardianRequest {
+  string profile_id = 1;
+  // The guardian to remove; "me" leaves the profile.
+  string user_id = 2;
+}
+
+message RemoveGuardianResponse {
+  ProfilesState state = 1;
+}
+
+message RenameProfileRequest {
+  string profile_id = 1;
+  string name = 2;
+}
+
+message RenameProfileResponse {
+  KidProfile profile = 1;
+}
+
+message RedeemTransferCodeRequest {
+  string code = 1;
+}
+
+message RedeemTransferCodeResponse {
+  KidProfile profile = 1;
+}
+
+// ---- social ------------------------------------------------------------------------------------------------------
+
+message ListPublicGamesRequest {
+  int32 limit = 1;
+}
+
+message ListPublicGamesResponse {
+  repeated Game games = 1;
+}
+
+message ListWorkspaceGamesRequest {
+  string workspace_id = 1;
+  int32 limit = 2;
+}
+
+message ListWorkspaceGamesResponse {
+  repeated Game games = 1;
+}
+
+message GetWorkspaceLeaderboardRequest {
+  string workspace_id = 1;
+  // blitz | rapid | classical | bullet; default rapid.
+  string category = 2;
+}
+
+message LeaderboardEntry {
+  int32 rank = 1;
+  string user_id = 2;
+  string display_name = 3;
+  int32 rating = 4;
+  int32 games = 5;
+}
+
+message GetWorkspaceLeaderboardResponse {
+  repeated LeaderboardEntry entries = 1;
+}
+
+message GetQueueCooldownRequest {}
+
+message GetQueueCooldownResponse {
+  // Unix ms; 0 when quick pairing is open.
+  int64 until_ms = 1;
+}
+
+message ChatMessage {
+  int64 seq = 1;
+  string user_id = 2;
+  string body = 3;
+  int64 created_at_ms = 4;
+}
+
+message SendMessageRequest {
+  string game_id = 1;
+  string body = 2;
+}
+
+message SendMessageResponse {
+  ChatMessage message = 1;
+}
+
+message ListMessagesRequest {
+  string game_id = 1;
+  int64 after_seq = 2;
+  int32 limit = 3;
+}
+
+message ListMessagesResponse {
+  repeated ChatMessage messages = 1;
+}
+
+message SetMuteRequest {
+  string user_id = 1;
+  bool muted = 2;
+}
+
+message SetMuteResponse {}
+
+// ---- friends, blocks, challenges -----------------------------------------------------------------------------------
+
+message HeartbeatRequest {
+  // true when the user leaves (the tab went to the background or closed): they count as offline at once
+  bool offline = 1;
+}
+message HeartbeatResponse {}
+
+message ListWorkspacePresenceRequest {
+  string workspace_id = 1;
+}
+
+message MemberPresence {
+  string user_id = 1;
+  bool online = 2;
+  // 0 when the member never opened the chess app
+  int64 last_seen_ms = 3;
+}
+
+message ListWorkspacePresenceResponse {
+  repeated MemberPresence members = 1;
+}
+
+message Friend {
+  string user_id = 1;
+  // friend | incoming (they asked the caller) | outgoing (the caller asked them)
+  string status = 2;
+  int64 since_ms = 3;
+  bool online = 4;
+  int64 last_seen_ms = 5;
+  string name = 6;
+}
+
+message ListFriendsRequest {}
+
+message ListFriendsResponse {
+  repeated Friend friends = 1;
+  repeated Friend blocked = 2;
+}
+
+message RequestFriendRequest {
+  string user_id = 1;
+}
+
+message RequestFriendResponse {
+  // pending | accepted
+  string status = 1;
+}
+
+message RespondFriendRequest {
+  string user_id = 1;
+  bool accept = 2;
+}
+
+message RespondFriendResponse {}
+
+message RemoveFriendRequest {
+  string user_id = 1;
+}
+
+message RemoveFriendResponse {}
+
+message SetBlockRequest {
+  string user_id = 1;
+  bool blocked = 2;
+}
+
+message SetBlockResponse {}
+
+message ListChallengesRequest {}
+
+message Challenge {
+  Game game = 1;
+  // The other side: who invited the caller (incoming) or who the caller invited (outgoing).
+  string user_id = 2;
+  string name = 3;
+}
+
+message ListChallengesResponse {
+  repeated Challenge incoming = 1;
+  repeated Challenge outgoing = 2;
+}
+
+message RematchRequest {
+  string game_id = 1;
+}
+
+message RematchResponse {
+  Game game = 1;
+}
+
+// ---- tournaments -------------------------------------------------------------------------------------------------
+
+// How many points each outcome is worth. Absent values are the defaults (1, 1/2, 0; a forfeit win is a win, a forfeit
+// loss and a double forfeit are 0, a pairing bye is a win).
+message TournamentScoring {
+  double win = 1;
+  double draw = 2;
+  double loss = 3;
+  // Unset = the points of a win / of a loss / 0.
+  optional double forfeit_win = 4;
+  optional double forfeit_loss = 5;
+  optional double double_forfeit = 6;
+  // The points of a kind of bye (pairing_bye, full_point_bye, half_point_bye, zero_point_bye, requested).
+  map<string, double> bye = 7;
+}
+
+// One step of how a tied knockout match goes on.
+message ResolutionStage {
+  // regular | rapid_playoff | blitz_playoff | armageddon
+  string kind = 1;
+  int32 games = 2;
+  // 0 = the time control of the tournament.
+  int64 initial_ms = 3;
+  int64 increment_ms = 4;
+  // Armageddon: White's and Black's time (a draw is a win for Black).
+  int64 white_ms = 5;
+  int64 black_ms = 6;
+}
+
+message ResolutionPolicy {
+  repeated ResolutionStage stages = 1;
+  // higher_seed_advances | organizer_decision
+  string fallback = 2;
+}
+
+// What an organizer sets, apart from the name, the time control and the schedule.
+message TournamentConfig {
+  string description = 1;
+  string banner_url = 2;
+  string rules = 3;
+  string prizes = 4;
+  // swiss | round_robin | knockout
+  string format = 5;
+  // custom | casual_swiss | rapid | round_robin | knockout
+  string preset = 6;
+  // public | unlisted | private
+  string visibility = 7;
+  // everyone | workspace | invite_only
+  string access = 8;
+  // rating | registration_order | manual
+  string seed_source = 9;
+  // Round robin: 1 or 2 legs.
+  int32 legs = 10;
+  // Swiss: allow a rematch when no other pairing exists.
+  bool allow_repeat = 11;
+  // 0 = no limit.
+  int32 min_rating = 12;
+  int32 max_rating = 13;
+  // False keeps kid profiles out.
+  bool allow_kids = 14;
+  int32 min_players = 15;
+  bool approval_required = 16;
+  bool waitlist_enabled = 17;
+  int64 registration_opens_at_ms = 18;
+  int64 registration_deadline_ms = 19;
+  int64 ends_at_ms = 20;
+  TournamentScoring scoring = 21;
+  // buchholz | buchholz_cut1 | sonneborn_berger | direct_encounter | progressive | wins | rating, in order.
+  repeated string tiebreaks = 22;
+  ResolutionPolicy policy = 23;
+  // Minutes a player has to start a game of a round; 0 = no deadline.
+  int32 round_deadline_minutes = 24;
+}
+
+message Tournament {
+  string id = 1;
+  string name = 2;
+  string created_by = 3;
+  TimeControl time_control = 4;
+  string category = 5;
+  bool rated = 6;
+  int32 rounds = 7;
+  int32 max_players = 8;
+  // The phase: draft | published | registration_open | registration_closed | in_progress | paused | completed | cancelled
+  string status = 9;
+  int32 current_round = 10;
+  int32 players = 11;
+  int64 starts_at_ms = 12;
+  int64 created_at_ms = 13;
+  int64 finished_at_ms = 14;
+  string workspace_id = 15;
+  // True when the caller is registered (confirmed, pending or on the waitlist).
+  bool joined = 16;
+  TournamentConfig config = 17;
+  // The status of the caller's registration: invited | pending | confirmed | waitlisted | rejected | withdrawn | disqualified.
+  string my_status = 18;
+  // organizer | co_organizer | arbiter | participant | spectator | admin
+  string my_role = 19;
+  int64 paused_at_ms = 20;
+  // Why the tournament is paused (for example pairing_failed:no_repeat_free_pairing, result_changed).
+  string pause_reason = 21;
+}
+
+message Standing {
+  int32 rank = 1;
+  string user_id = 2;
+  // Filled for the tournaments of a workspace.
+  string display_name = 3;
+  double score = 4;
+  double buchholz = 5;
+  int32 rating = 6;
+  bool withdrawn = 7;
+  double buchholz_cut1 = 8;
+  double sonneborn_berger = 9;
+  double progressive = 10;
+  // 0 when there is no game against a rated opponent.
+  int32 performance = 11;
+  int32 seed = 12;
+  int32 games = 13;
+  int32 wins = 14;
+  int32 draws = 15;
+  int32 losses = 16;
+  int32 byes = 17;
+}
+
+// A further game of a knockout match (a playoff game).
+message MatchGame {
+  int32 seq = 1;
+  // The index of the stage in the resolution policy.
+  int32 stage = 2;
+  string white_id = 3;
+  string black_id = 4;
+  string game_id = 5;
+  string result = 6;
+}
+
+message Pairing {
+  int32 round = 1;
+  int32 board = 2;
+  string white_id = 3;
+  // Empty for a bye (White scores without playing).
+  string black_id = 4;
+  string game_id = 5;
+  // 1-0 | 0-1 | 1/2-1/2 | 0-0 | bye; empty while the game is played. In a knockout it says who goes on.
+  string result = 6;
+  // scheduled | ready | in_progress | completed | aborted | forfeit | disputed
+  string status = 7;
+  // played | admin | forfeit_white | forfeit_black | double_forfeit | bye | aborted
+  string outcome_kind = 8;
+  string bye_type = 9;
+  string forfeit_reason = 10;
+  double score_white = 11;
+  double score_black = 12;
+  bool counts_for_white = 13;
+  bool counts_for_black = 14;
+  int64 starts_at_ms = 15;
+  int64 deadline_at_ms = 16;
+  string dispute_reason = 17;
+  repeated MatchGame more_games = 18;
+}
+
+message CreateTournamentRequest {
+  string name = 1;
+  TimeControl time_control = 2;
+  bool rated = 3;
+  int32 rounds = 4;
+  int32 max_players = 5;
+  int64 starts_at_ms = 6;
+  // Optional: only the members of the workspace see and join it.
+  string workspace_id = 7;
+  // Optional: without it the tournament is a Swiss with the default settings.
+  TournamentConfig config = 8;
+  // draft | published | registration_open. Empty: open the registration and register the creator.
+  string phase = 9;
+  // Register the creator as a player (when the registration is open).
+  bool join_creator = 10;
+}
+
+message CreateTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message ListTournamentsRequest {
+  // "" = not over, "finished", or "mine" (the ones the caller registered for or organizes).
+  string status = 1;
+  // One workspace (the caller must be a member), or empty.
+  string workspace_id = 2;
+  // Workspaces whose tournaments are listed next to the public ones, comma separated; ones the caller is not a member of
+  // are left out. At most 20.
+  string workspace_ids = 3;
+  // 1..50, default 20.
+  int32 page_size = 4;
+  // The next_page_token of the previous page.
+  string page_token = 5;
+}
+
+message ListTournamentsResponse {
+  repeated Tournament tournaments = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetTournamentRequest {
+  string tournament_id = 1;
+}
+
+message GetTournamentResponse {
+  Tournament tournament = 1;
+  repeated Standing standings = 2;
+  repeated Pairing pairings = 3;
+  // The co-organizers and arbiters.
+  repeated Organizer organizers = 4;
+}
+
+message JoinTournamentRequest {
+  string tournament_id = 1;
+}
+
+message JoinTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message WithdrawTournamentRequest {
+  string tournament_id = 1;
+}
+
+message WithdrawTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message CancelTournamentRequest {
+  string tournament_id = 1;
+}
+
+message CancelTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message Participant {
+  string user_id = 1;
+  string display_name = 2;
+  string status = 3;
+  int32 seed = 4;
+  int32 waitlist_position = 5;
+  int32 rating = 6;
+  bool rated = 7;
+  string note = 8;
+  int64 joined_at_ms = 9;
+}
+
+message Organizer {
+  string user_id = 1;
+  string display_name = 2;
+  // co_organizer | arbiter
+  string role = 3;
+}
+
+message UpdateTournamentRequest {
+  string tournament_id = 1;
+  string name = 2;
+  TimeControl time_control = 3;
+  bool rated = 4;
+  int32 rounds = 5;
+  int32 max_players = 6;
+  int64 starts_at_ms = 7;
+  TournamentConfig config = 8;
+}
+
+message UpdateTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message TransitionTournamentRequest {
+  string tournament_id = 1;
+  // The phase to go to.
+  string to = 2;
+  // Why (shown while a tournament is paused).
+  string reason = 3;
+}
+
+message TransitionTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message ListParticipantsRequest {
+  string tournament_id = 1;
+}
+
+message ListParticipantsResponse {
+  repeated Participant participants = 1;
+}
+
+message ReviewRegistrationRequest {
+  string tournament_id = 1;
+  string user_id = 2;
+  bool approve = 3;
+  string note = 4;
+}
+
+message ReviewRegistrationResponse {
+  // The status the registration has now.
+  string status = 1;
+}
+
+message InviteToTournamentRequest {
+  string tournament_id = 1;
+  string user_id = 2;
+}
+
+message InviteToTournamentResponse {}
+
+message DisqualifyPlayerRequest {
+  string tournament_id = 1;
+  string user_id = 2;
+  string reason = 3;
+}
+
+message DisqualifyPlayerResponse {}
+
+message SetSeedsRequest {
+  string tournament_id = 1;
+  // user id -> seed (1 is the strongest).
+  map<string, int32> seeds = 2;
+}
+
+message SetSeedsResponse {}
+
+message SetOrganizerRequest {
+  string tournament_id = 1;
+  string user_id = 2;
+  // co_organizer | arbiter
+  string role = 3;
+}
+
+message SetOrganizerResponse {}
+
+message RemoveOrganizerRequest {
+  string tournament_id = 1;
+  string user_id = 2;
+}
+
+message RemoveOrganizerResponse {}
+
+message SetMatchResultRequest {
+  string tournament_id = 1;
+  int32 round = 2;
+  int32 board = 3;
+  // admin (result gives it) | forfeit_white | forfeit_black (that side did not play) | double_forfeit | aborted
+  string kind = 4;
+  // 1-0 | 0-1 | 1/2-1/2, for kind admin.
+  string result = 5;
+  // no_show | opponent_withdrew | disqualified | timeout_before_start | arbiter_decision (default).
+  string reason = 6;
+}
+
+message SetMatchResultResponse {
+  Pairing pairing = 1;
+}
+
+message DisputeMatchRequest {
+  string tournament_id = 1;
+  int32 round = 2;
+  int32 board = 3;
+  string reason = 4;
+}
+
+message DisputeMatchResponse {}
+
+// ---- openings ----------------------------------------------------------------------------------------------------
+
+message OpeningProgress {
+  int32 interval_days = 1;
+  int32 repetitions = 2;
+  int64 due_at_ms = 3;
+  int32 correct = 4;
+  int32 wrong = 5;
+}
+
+message Opening {
+  string key = 1;
+  string name = 2;
+  // The colour the learner plays: "w" or "b".
+  string side = 3;
+  string idea = 4;
+  // UCI moves of the whole line, both sides.
+  repeated string moves = 5;
+  // Unset until the line has been run once.
+  OpeningProgress progress = 6;
+  // The code of the Encyclopaedia of Chess Openings, for example "C50".
+  string eco = 7;
+  // The class: open, semi-open, closed, indian or flank.
+  string group = 8;
+  // The opening ("Italian Game") and the branch of it ("Evans Gambit"): group, family and variation make a tree.
+  string family = 9;
+  string variation = 10;
+  string description = 11;
+}
+
+// A note and a mark on one move of a line. ply is the 0-based index in Opening.moves; flag is "", "star", "key" or "trap".
+message MoveNote {
+  int32 ply = 1;
+  string note = 2;
+  string flag = 3;
+}
+
+// A line of My Repertoire. The two statuses are separate: a line can be mastered and due at the same time.
+message RepertoireLine {
+  // The line with its progress (unset until it has been run once).
+  Opening opening = 1;
+  bool favourite = 2;
+  int64 added_at_ms = 3;
+  // How well it is known: "new" (never run), "learning" (fewer than three perfect runs in a row) or "mastered".
+  string mastery_status = 4;
+  // Does it need a review: "due" or "not_due"; empty for a new line (it has nothing to review yet).
+  string review_status = 5;
+  repeated MoveNote notes = 6;
+}
+
+// The figures of the progress ring, over the lines of My Repertoire only. new_lines + learning + mastered = total; due is
+// a count of its own that overlaps them. mastery_percent = round(mastered / total * 100), 0 when total is 0.
+message RepertoireSummary {
+  int32 total = 1;
+  int32 new_lines = 2;
+  int32 learning = 3;
+  int32 mastered = 4;
+  int32 due = 5;
+  int32 mastery_percent = 6;
+}
+
+message GetRepertoireRequest {}
+
+message GetRepertoireResponse {
+  repeated RepertoireLine lines = 1;
+  RepertoireSummary summary = 2;
+}
+
+message SetRepertoireLineRequest {
+  string line_key = 1;
+  // false removes the line (and its notes).
+  bool in_repertoire = 2;
+  bool favourite = 3;
+}
+
+message SetMoveNoteRequest {
+  string line_key = 1;
+  int32 ply = 2;
+  string note = 3;
+  string flag = 4;
+}
+
+message SetMoveNoteResponse {
+  // The notes of the line after the change.
+  repeated MoveNote notes = 1;
+}
+
+message ListOpeningsRequest {}
+
+message ListOpeningsResponse {
+  repeated Opening openings = 1;
+}
+
+message ReviewOpeningRequest {
+  string line_key = 1;
+  bool perfect = 2;
+}
+
+message ReviewOpeningResponse {
+  string line_key = 1;
+  OpeningProgress progress = 2;
+}
+
+// ---- learning content --------------------------------------------------------------------------------------------
+
+// ContentDoc is one document of the Learn page. `kind` is "lesson", "topic" or "path" (the id is unique within its kind).
+// `doc_json` is the document and `texts_json` the texts it refers to by key, as {"en": {key: text}, "vi": {key: text}}.
+// Both are JSON text: the shape is checked by the apps.
+message ContentDoc {
+  string kind = 1;
+  string id = 2;
+  int32 position = 3;
+  bool archived = 4;
+  string doc_json = 5;
+  string texts_json = 6;
+  int32 version = 7;
+  int64 updated_ms = 8;
+}
+
+message ListContentRequest {}
+
+message ListContentResponse {
+  repeated ContentDoc docs = 1;
+}
+
+message ListContentAdminRequest {}
+
+message ListContentAdminResponse {
+  repeated ContentDoc docs = 1;
+}
+
+message SaveContentRequest {
+  string kind = 1;
+  string id = 2;
+  int32 position = 3;
+  bool archived = 4;
+  string doc_json = 5;
+  string texts_json = 6;
+  // 0 for a new document, else the version that was read
+  int32 version = 7;
+}
+
+message SaveContentResponse {
+  ContentDoc doc = 1;
+}
+
+// ---- badges -------------------------------------------------------------------------------------------------------
+
+// The rule of a badge: it is earned when the metric of the player reaches the target.
+message BadgeDef {
+  string id = 1;
+  // games | wins | win_streak | checkmate_wins | puzzles_solved | day_streak | lessons | rush_best
+  string metric = 2;
+  int32 target = 3;
+  string icon = 4;
+  int32 position = 5;
+  bool archived = 6;
+  // the name by language code ("vi", "en"), both required
+  map<string, string> names = 7;
+  int32 version = 8;
+  int64 updated_ms = 9;
+}
+
+message ListBadgesRequest {}
+
+message ListBadgesResponse {
+  repeated BadgeDef badges = 1;
+  repeated string metrics = 2;
+  repeated string icons = 3;
+}
+
+message SaveBadgeRequest {
+  // the id is in the path
+  string id = 1;
+  string metric = 2;
+  int32 target = 3;
+  string icon = 4;
+  int32 position = 5;
+  bool archived = 6;
+  map<string, string> names = 7;
+  // 0 for a new badge, else the version that was read
+  int32 version = 8;
+}
+
+message SaveBadgeResponse {
+  BadgeDef badge = 1;
+}
+
+// ---- puzzle administration ---------------------------------------------------------------------------------------
+
+message GetPuzzleStatsRequest {}
+
+message GetPuzzleStatsResponse {
+  int32 total = 1;
+  int32 min_rating = 2;
+  int32 max_rating = 3;
+  // The most common themes, the biggest first.
+  repeated PuzzleTheme themes = 4;
+}
+
+// A puzzle in the Lichess format: moves[0] is the opponent's move that opens it, the last one is the learner's.
+message ImportPuzzle {
+  string id = 1;
+  string fen = 2;
+  repeated string moves = 3;
+  int32 rating = 4;
+  repeated string themes = 5;
+}
+
+message ImportPuzzlesRequest {
+  // At most 1000 puzzles.
+  repeated ImportPuzzle puzzles = 1;
+}
+
+message RejectedPuzzle {
+  string id = 1;
+  string reason = 2;
+}
+
+message ImportPuzzlesResponse {
+  int32 imported = 1;
+  // The puzzles that were left out (at most 20 are listed), with the reason.
+  repeated RejectedPuzzle rejected = 2;
+  int32 rejected_count = 3;
+}
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  // JSON object with the known keys: theme, premove, sound, autoDeep.
+  string data = 1;
+}
+
+message UpdateSettingsRequest {
+  // JSON object with the keys to change.
+  string data = 1;
+}
+
+message UpdateSettingsResponse {
+  string data = 1;
+}
