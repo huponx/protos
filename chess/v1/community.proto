@@ -1246,6 +1246,8 @@ message ContentDoc {
   string texts_json = 6;
   int32 version = 7;
   int64 updated_ms = 8;
+  // how many documents of the kind above name this one (topics that teach a lesson, paths that go through a topic); set by the paged admin list only
+  int32 used_in = 9;
 }
 
 message ListContentRequest {}
@@ -1254,10 +1256,24 @@ message ListContentResponse {
   repeated ContentDoc docs = 1;
 }
 
-message ListContentAdminRequest {}
+// Without page_size the whole list is returned (the editors need every document to offer their pickers). With it the list is paged,
+// narrowed by kind, status and a search of the id and the titles, and every document carries used_in.
+message ListContentAdminRequest {
+  // lesson, topic or path; empty is every kind
+  string kind = 1;
+  // part of the id or of the title (any language), case-insensitive
+  string query = 2;
+  // active, retired or empty (both)
+  string status = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+}
 
 message ListContentAdminResponse {
   repeated ContentDoc docs = 1;
+  string next_page_token = 2;
+  // how many documents match, over all pages (set when paged)
+  int32 total = 3;
 }
 
 message SaveContentRequest {
