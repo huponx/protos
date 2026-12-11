@@ -375,6 +375,14 @@ service PuzzleAdminService {
       any_of: ["chess:content:manage"]
     };
   }
+  // ImportPuzzlesFromURL queues an import whose file the worker downloads from an http(s) URL (a public address: private and
+  // loopback addresses are refused), so a file larger than the web upload can take (a CDN limit) never passes through a browser.
+  // The answer is the new job; it stays `pending`/`splitting` while the file is downloaded and cut.
+  rpc ImportPuzzlesFromURL(ImportPuzzlesFromURLRequest) returns (ImportPuzzlesFromURLResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
   // GetPuzzleImport says how an import is going.
   rpc GetPuzzleImport(GetPuzzleImportRequest) returns (GetPuzzleImportResponse) {
     option (authz.v1.rule) = {
@@ -1380,6 +1388,23 @@ message UploadPuzzleImportRequest {
   bytes data = 6;
 }
 
+// The import of a file that the worker downloads.
+message ImportPuzzlesFromURLRequest {
+  // An http or https address of the file (plain CSV, .csv.gz or .csv.zst). No credentials in it; a public host only.
+  string url = 1;
+  // The name that tells how the file is compressed; empty: the last segment of the path of the URL.
+  string filename = 2;
+  // The filters, as in UploadPuzzleImportRequest.
+  int32 min_popularity = 3;
+  int32 min_rating = 4;
+  int32 max_rating = 5;
+  int32 limit = 6;
+}
+
+message ImportPuzzlesFromURLResponse {
+  PuzzleImport job = 1;
+}
+
 message GetPuzzleImportRequest {
   string id = 1;
 }
@@ -1439,6 +1464,8 @@ message PuzzleImport {
   int64 created_at_ms = 18;
   int64 started_at_ms = 19;
   int64 finished_at_ms = 20;
+  // The address the worker downloads the file from; empty for an upload.
+  string source_url = 21;
 }
 
 message GetSettingsRequest {}
