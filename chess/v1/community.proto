@@ -359,7 +359,8 @@ service ContentService {
 }
 
 // PuzzleAdminService: the administrator fills and checks the puzzle set that the Puzzles page draws from. The set is the Lichess
-// puzzle database (CC0): the admin app reads the CSV file and sends it in batches.
+// puzzle database (CC0): the admin app uploads the CSV file (plain, .gz or .zst) whole; chess keeps it on disk and chess-worker
+// splits it and imports it in the background, on as many replicas as there is work for.
 service PuzzleAdminService {
   // GetPuzzleStats says how big the puzzle set is and what it holds.
   rpc GetPuzzleStats(GetPuzzleStatsRequest) returns (GetPuzzleStatsResponse) {
@@ -367,8 +368,27 @@ service PuzzleAdminService {
       any_of: ["chess:content:manage"]
     };
   }
-  // ImportPuzzles adds or updates (by id) the valid puzzles of a batch and reports the ones it left out and why.
-  rpc ImportPuzzles(ImportPuzzlesRequest) returns (ImportPuzzlesResponse) {
+  // UploadPuzzleImport receives the file of an import (the first message has the file name and the options, every message
+  // may carry a part of the file in `data`), stores it and queues the import. The answer is the new job.
+  rpc UploadPuzzleImport(stream UploadPuzzleImportRequest) returns (UploadPuzzleImportResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // GetPuzzleImport says how an import is going.
+  rpc GetPuzzleImport(GetPuzzleImportRequest) returns (GetPuzzleImportResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // ListPuzzleImports lists the latest imports, the newest first.
+  rpc ListPuzzleImports(ListPuzzleImportsRequest) returns (ListPuzzleImportsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:content:manage"]
+    };
+  }
+  // CancelPuzzleImport stops an import that has not ended; what was stored stays (an import can be run again).
+  rpc CancelPuzzleImport(CancelPuzzleImportRequest) returns (CancelPuzzleImportResponse) {
     option (authz.v1.rule) = {
       any_of: ["chess:content:manage"]
     };
@@ -1345,30 +1365,80 @@ message GetPuzzleStatsResponse {
   repeated PuzzleTheme themes = 4;
 }
 
-// A puzzle in the Lichess format: moves[0] is the opponent's move that opens it, the last one is the learner's.
-message ImportPuzzle {
+// A part of the upload of an import. The first message has the file name and the options (and may have no data); the next
+// ones only `data`, the bytes of the file in order.
+message UploadPuzzleImportRequest {
+  // The name of the file; its end (.csv, .csv.gz, .csv.zst) says how it is compressed.
+  string filename = 1;
+  // Rows with a popularity below this are skipped (Lichess: -100 to 100).
+  int32 min_popularity = 2;
+  // Rows outside the range of ratings are skipped.
+  int32 min_rating = 3;
+  int32 max_rating = 4;
+  // Stop after this many puzzles were taken; 0 = no limit.
+  int32 limit = 5;
+  bytes data = 6;
+}
+
+message GetPuzzleImportRequest {
   string id = 1;
-  string fen = 2;
-  repeated string moves = 3;
-  int32 rating = 4;
-  repeated string themes = 5;
 }
 
-message ImportPuzzlesRequest {
-  // At most 1000 puzzles.
-  repeated ImportPuzzle puzzles = 1;
+message GetPuzzleImportResponse {
+  PuzzleImport job = 1;
 }
 
+message UploadPuzzleImportResponse {
+  PuzzleImport job = 1;
+}
+
+message CancelPuzzleImportResponse {
+  PuzzleImport job = 1;
+}
+
+message ListPuzzleImportsRequest {}
+
+message ListPuzzleImportsResponse {
+  repeated PuzzleImport imports = 1;
+}
+
+message CancelPuzzleImportRequest {
+  string id = 1;
+}
+
+// A puzzle that an import left out, and why.
 message RejectedPuzzle {
   string id = 1;
   string reason = 2;
 }
 
-message ImportPuzzlesResponse {
-  int32 imported = 1;
-  // The puzzles that were left out (at most 20 are listed), with the reason.
-  repeated RejectedPuzzle rejected = 2;
-  int32 rejected_count = 3;
+// An import of a puzzle file.
+message PuzzleImport {
+  string id = 1;
+  // pending (waits for a worker), splitting (the file is being cut in parts), running (the parts are imported), done,
+  // failed or cancelled.
+  string status = 2;
+  string filename = 3;
+  int32 min_popularity = 4;
+  int32 min_rating = 5;
+  int32 max_rating = 6;
+  int32 limit = 7;
+  int64 size = 8;
+  int64 shards_total = 9;
+  int64 shards_done = 10;
+  // Rows read from the file, left out by the filters, stored, and refused by the checks.
+  int64 read = 11;
+  int64 skipped = 12;
+  int64 imported = 13;
+  int64 rejected = 14;
+  // The first puzzles that were refused (at most 20), with the reason.
+  repeated RejectedPuzzle reasons = 15;
+  // Why a failed import failed.
+  string error = 16;
+  string created_by = 17;
+  int64 created_at_ms = 18;
+  int64 started_at_ms = 19;
+  int64 finished_at_ms = 20;
 }
 
 message GetSettingsRequest {}

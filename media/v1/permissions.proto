@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package media.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/media/v1;mediav1";
+// Every permission of the media service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "media:file:read"
+      description: "Browse the media library and read the metadata of a file"
+    },
+    {
+      name: "media:stream:create"
+      description: "Start, prepare and close an HLS stream of a file"
+    },
+    {
+      name: "media:frame:read"
+      description: "Make thumbnails, sprites and still frames of a video"
+    },
+    {
+      name: "media:audio:read"
+      description: "Sample the audio of a file (clip, waveform)"
+    },
+    {
+      name: "media:subtitle:read"
+      description: "List and read the subtitles of a video"
+    }
+  ]
+};
