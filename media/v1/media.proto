@@ -1,0 +1,425 @@
+syntax = "proto3";
+
+package media.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/media/v1;mediav1";
+
+// MediaService streams and inspects the video and audio files of the media library with FFmpeg. The library is a
+// directory of the host that people fill by hand; every path of a request is relative to it and can not leave it.
+//
+// gRPC only controls: the playlist, the segments, the images and the subtitles themselves are served by the HTTP
+// port of the service under signed URLs of a short life (the url fields below). A browser plays them directly.
+service MediaService {
+  // ListFiles lists a directory of the library (directories first, then files by name). Permission: media:file:read.
+  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:file:read"]
+    };
+  }
+  // GetCapabilities tells what this server can do, which depends on the FFmpeg and the fonts it runs with: a client hides
+  // the options it can not use. Permission: media:file:read.
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:file:read"]
+    };
+  }
+  // ProbeFile reads the container and the streams of a file with ffprobe, and lists the renditions it can be
+  // streamed in. Permission: media:file:read.
+  rpc ProbeFile(ProbeFileRequest) returns (ProbeFileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:file:read"]
+    };
+  }
+
+  // CreateStream opens an HLS session of a file, or returns the live one with the same spec of the same user (a session
+  // warmed by PrepareStream). It returns at once: the segments are made while the player asks for them.
+  // Permission: media:stream:create.
+  rpc CreateStream(CreateStreamRequest) returns (CreateStreamResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:stream:create"]
+    };
+  }
+  // PrepareStream is the pre-request: it opens (or reuses) the session and makes FFmpeg produce the segments
+  // from position_ms before the player asks for them. With wait it returns when the first segments are ready.
+  // Call it when a file is opened and when the user is about to seek. Permission: media:stream:create.
+  rpc PrepareStream(PrepareStreamRequest) returns (PrepareStreamResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:stream:create"]
+    };
+  }
+  // CloseStream stops the FFmpeg process of a session and deletes its segments. Permission: media:stream:create.
+  rpc CloseStream(CloseStreamRequest) returns (CloseStreamResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:stream:create"]
+    };
+  }
+
+  // GetThumbnail makes one image of a video at a time, or a sprite sheet of the whole video (the preview under the
+  // timeline). Permission: media:frame:read.
+  rpc GetThumbnail(GetThumbnailRequest) returns (GetThumbnailResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:frame:read"]
+    };
+  }
+  // ExtractFrames makes one still image per requested time. Permission: media:frame:read.
+  rpc ExtractFrames(ExtractFramesRequest) returns (ExtractFramesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:frame:read"]
+    };
+  }
+
+  // SampleAudio cuts a clip of the audio of a file, or computes the peaks of its waveform. Permission: media:audio:read.
+  rpc SampleAudio(SampleAudioRequest) returns (SampleAudioResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:audio:read"]
+    };
+  }
+
+  // ListSubtitles lists the subtitle streams of a file and the sidecar files next to it. Permission: media:subtitle:read.
+  rpc ListSubtitles(ListSubtitlesRequest) returns (ListSubtitlesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:subtitle:read"]
+    };
+  }
+  // GetSubtitle converts a subtitle track to WebVTT and returns its URL. Permission: media:subtitle:read.
+  rpc GetSubtitle(GetSubtitleRequest) returns (GetSubtitleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["media:subtitle:read"]
+    };
+  }
+}
+
+// ---- library ----
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_VIDEO = 1;
+  MEDIA_KIND_AUDIO = 2;
+  MEDIA_KIND_IMAGE = 3;
+  MEDIA_KIND_SUBTITLE = 4;
+  MEDIA_KIND_OTHER = 5;
+}
+
+message FileEntry {
+  // name is the last element of path.
+  string name = 1;
+  // path is relative to the library, with "/" separators.
+  string path = 2;
+  bool is_dir = 3;
+  int64 size_bytes = 4;
+  google.protobuf.Timestamp modified_at = 5;
+  // kind is guessed from the extension; MEDIA_KIND_UNSPECIFIED for a directory.
+  MediaKind kind = 6;
+}
+
+message ListFilesRequest {
+  // path is a directory of the library; empty is the root.
+  string path = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+  // name_filter keeps the entries whose name contains it (case insensitive).
+  string name_filter = 4;
+  // kind keeps the files of that kind (directories always stay); unspecified keeps all.
+  MediaKind kind = 5;
+}
+
+message ListFilesResponse {
+  // path is the directory that was listed, normalized.
+  string path = 1;
+  repeated FileEntry entries = 2;
+  string next_page_token = 3;
+}
+
+// ---- probe ----
+
+enum StreamKind {
+  STREAM_KIND_UNSPECIFIED = 0;
+  STREAM_KIND_VIDEO = 1;
+  STREAM_KIND_AUDIO = 2;
+  STREAM_KIND_SUBTITLE = 3;
+  STREAM_KIND_OTHER = 4;
+}
+
+message StreamInfo {
+  // index is the index of the stream in the file (what audio_stream and burn_subtitle_stream take).
+  int32 index = 1;
+  StreamKind kind = 2;
+  string codec = 3;
+  string language = 4;
+  string title = 5;
+  bool is_default = 6;
+  // video
+  int32 width = 7;
+  int32 height = 8;
+  double frame_rate = 9;
+  // audio
+  int32 channels = 10;
+  int32 sample_rate = 11;
+  int64 bit_rate = 12;
+  // cover art of an audio file shows up as a video stream; it is not a picture to play.
+  bool is_cover_art = 13;
+}
+
+// Rendition is a size and bitrate a file can be streamed in. height 0 is audio only.
+message Rendition {
+  string id = 1;
+  int32 height = 2;
+  int32 video_kbps = 3;
+  int32 audio_kbps = 4;
+}
+
+message GetCapabilitiesRequest {}
+
+message GetCapabilitiesResponse {
+  // text_watermark: a text watermark can be burnt into a stream. False when the font file is missing or this FFmpeg has
+  // no drawtext filter (a build without libfreetype); CreateStream and PrepareStream refuse a text watermark then
+  // (FAILED_PRECONDITION, reason watermark_text_unavailable).
+  bool text_watermark = 1;
+}
+
+message ProbeFileRequest {
+  string path = 1;
+}
+
+message ProbeFileResponse {
+  string path = 1;
+  string format_name = 2;
+  int64 duration_ms = 3;
+  int64 size_bytes = 4;
+  int64 bit_rate = 5;
+  repeated StreamInfo streams = 6;
+  // renditions are the ones the file can be streamed in (not taller than the source); the last one of an audio file
+  // is the only one.
+  repeated Rendition renditions = 7;
+  map<string, string> tags = 8;
+}
+
+// ---- stream ----
+
+enum StreamMode {
+  // STREAM_MODE_UNSPECIFIED is video when the file has a video stream, audio otherwise.
+  STREAM_MODE_UNSPECIFIED = 0;
+  STREAM_MODE_VIDEO = 1;
+  STREAM_MODE_AUDIO = 2;
+}
+
+enum WatermarkPosition {
+  // WATERMARK_POSITION_UNSPECIFIED is the bottom right corner.
+  WATERMARK_POSITION_UNSPECIFIED = 0;
+  WATERMARK_POSITION_TOP_LEFT = 1;
+  WATERMARK_POSITION_TOP_CENTER = 2;
+  WATERMARK_POSITION_TOP_RIGHT = 3;
+  WATERMARK_POSITION_CENTER_LEFT = 4;
+  WATERMARK_POSITION_CENTER = 5;
+  WATERMARK_POSITION_CENTER_RIGHT = 6;
+  WATERMARK_POSITION_BOTTOM_LEFT = 7;
+  WATERMARK_POSITION_BOTTOM_CENTER = 8;
+  WATERMARK_POSITION_BOTTOM_RIGHT = 9;
+}
+
+// Watermark is burnt into the video. It is part of the spec of a stream: another watermark is another session.
+message Watermark {
+  oneof source {
+    // text is at most 100 characters.
+    string text = 1;
+    // image_path is an image of the library.
+    string image_path = 2;
+  }
+  WatermarkPosition position = 3;
+  // opacity is 0 (invisible) to 1; default 0.6.
+  optional float opacity = 4;
+  // margin_px is the distance to the edge; default 16.
+  int32 margin_px = 5;
+  // size is the font size in pixels of a text (default 24), or the width of an image as a percent of the video width
+  // (default 15).
+  int32 size = 6;
+}
+
+// StreamSpec says what a session makes. Two requests with the same spec of the same user share one session.
+message StreamSpec {
+  string path = 1;
+  StreamMode mode = 2;
+  // rendition is the id of one of ProbeFileResponse.renditions; empty is the best one up to 720p.
+  string rendition = 3;
+  // audio_stream is the index of the audio stream to play; default is the first one.
+  optional int32 audio_stream = 4;
+  // burn_subtitle_stream is the index of a subtitle stream to burn into the picture. Players that can show a
+  // WebVTT track (GetSubtitle) should use that instead: it is free and can be switched.
+  optional int32 burn_subtitle_stream = 5;
+  Watermark watermark = 6;
+}
+
+message StreamSession {
+  string session_id = 1;
+  // playlist_url is the signed URL of the HLS playlist (a full playlist of the whole file: the segments are made when
+  // they are asked for).
+  string playlist_url = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  int64 duration_ms = 4;
+  int32 segment_seconds = 5;
+  int32 segment_count = 6;
+  string rendition = 7;
+  StreamMode mode = 8;
+}
+
+message CreateStreamRequest {
+  StreamSpec spec = 1;
+  // start_ms is where the player will start; the session makes the segments from there first.
+  int64 start_ms = 2;
+}
+
+message CreateStreamResponse {
+  StreamSession session = 1;
+}
+
+message PrepareStreamRequest {
+  StreamSpec spec = 1;
+  // position_ms is where the player will play (the start of the file, or the target of a seek).
+  int64 position_ms = 2;
+  // wait returns when the first segments from position_ms exist (or after a few seconds), not at once.
+  bool wait = 3;
+}
+
+message PrepareStreamResponse {
+  StreamSession session = 1;
+  // ready is true when the first segments from position_ms exist.
+  bool ready = 2;
+  int32 ready_segments = 3;
+  // start_segment is the index of the segment of position_ms.
+  int32 start_segment = 4;
+}
+
+message CloseStreamRequest {
+  string session_id = 1;
+}
+
+message CloseStreamResponse {}
+
+// ---- images ----
+
+enum ImageFormat {
+  // IMAGE_FORMAT_UNSPECIFIED is jpeg.
+  IMAGE_FORMAT_UNSPECIFIED = 0;
+  IMAGE_FORMAT_JPEG = 1;
+  IMAGE_FORMAT_PNG = 2;
+}
+
+message Sprite {
+  // The sheet is columns x rows tiles of tile_width x tile_height; tile i is the picture at i * interval_ms.
+  int32 columns = 1;
+  int32 rows = 2;
+  int32 tile_width = 3;
+  int32 tile_height = 4;
+  int32 interval_ms = 5;
+  int32 count = 6;
+}
+
+message GetThumbnailRequest {
+  string path = 1;
+  // at_ms is the time of the picture (ignored for a sprite).
+  int64 at_ms = 2;
+  // width in pixels; default 320, at most 1920. The height keeps the ratio.
+  int32 width = 3;
+  // sprite makes one sheet of small pictures across the whole video instead.
+  bool sprite = 4;
+  // sprite_interval_ms is the time between two pictures; default 10 s. It grows when the video is so long that the
+  // sheet would hold more than 100 pictures.
+  int32 sprite_interval_ms = 5;
+}
+
+message GetThumbnailResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  int32 width = 3;
+  int32 height = 4;
+  // sprite is set for a sprite sheet.
+  Sprite sprite = 5;
+}
+
+message Frame {
+  int64 at_ms = 1;
+  string url = 2;
+  int32 width = 3;
+  int32 height = 4;
+}
+
+message ExtractFramesRequest {
+  string path = 1;
+  // at_ms are the times of the pictures; at most 50.
+  repeated int64 at_ms = 2;
+  // width in pixels; 0 keeps the size of the video (at most 3840).
+  int32 width = 3;
+  ImageFormat format = 4;
+}
+
+message ExtractFramesResponse {
+  repeated Frame frames = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// ---- audio ----
+
+enum AudioSampleKind {
+  // AUDIO_SAMPLE_KIND_UNSPECIFIED is a clip.
+  AUDIO_SAMPLE_KIND_UNSPECIFIED = 0;
+  AUDIO_SAMPLE_KIND_CLIP = 1;
+  AUDIO_SAMPLE_KIND_WAVEFORM = 2;
+}
+
+message SampleAudioRequest {
+  string path = 1;
+  AudioSampleKind kind = 2;
+  // start_ms and duration_ms select the part. A clip is at most 5 minutes (default 30 s); a waveform defaults to the
+  // whole file.
+  int64 start_ms = 3;
+  int64 duration_ms = 4;
+  // peaks is the number of values of a waveform (default 800, at most 4000).
+  int32 peaks = 5;
+  // audio_stream is the index of the audio stream; default is the first one.
+  optional int32 audio_stream = 6;
+}
+
+message SampleAudioResponse {
+  // url is the clip (AAC in an m4a file); empty for a waveform.
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  // peaks are the highest absolute sample of each slice, 0 to 1; empty for a clip.
+  repeated float peaks = 3;
+  int64 start_ms = 4;
+  int64 duration_ms = 5;
+}
+
+// ---- subtitles ----
+
+message SubtitleTrack {
+  // id is what GetSubtitle takes: "s:<stream index>" of an embedded track, "f:<path>" of a sidecar file.
+  string id = 1;
+  string label = 2;
+  string language = 3;
+  string codec = 4;
+  bool embedded = 5;
+  bool is_default = 6;
+  // convertible is false for picture subtitles (PGS, DVD), which can not be made into text.
+  bool convertible = 7;
+}
+
+message ListSubtitlesRequest {
+  string path = 1;
+}
+
+message ListSubtitlesResponse {
+  repeated SubtitleTrack tracks = 1;
+}
+
+message GetSubtitleRequest {
+  string path = 1;
+  string track_id = 2;
+}
+
+message GetSubtitleResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}

@@ -847,7 +847,7 @@ message MemberTotal {
   int64 paid_minor = 50;
 }
 message KindTotal {
-  // recurring | one_time
+  // recurring | one_time | integration
   string kind = 10;
   string direction = 20;
   string currency = 30;
