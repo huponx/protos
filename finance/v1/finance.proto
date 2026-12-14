@@ -611,6 +611,108 @@ service FinanceService {
       any_of: ["finance:settings:write"]
     };
   }
+
+  // SetInterestTerms sets the interest terms of a savings account from effective_from (half-open [effective_from, next
+  // change)): it closes the row in force at that date and inserts the new one; past rows never change. A term deposit's
+  // rate is fixed for its term and refused here unless its contract is floating. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc SetInterestTerms(SetInterestTermsRequest) returns (SetInterestTermsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ListInterestTerms lists the rate history of an account, oldest first, including rows scheduled for the future. Permission: finance:ledger:read.
+  rpc ListInterestTerms(ListInterestTermsRequest) returns (ListInterestTermsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // CancelScheduledInterestTerms removes a row that has not taken effect yet and reopens the row before it. Permission: finance:ledger:write.
+  rpc CancelScheduledInterestTerms(CancelScheduledInterestTermsRequest) returns (CancelScheduledInterestTermsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // RecordInterestPayment records interest a bank really paid for a period: an income on the interest_received category
+  // plus the link to the savings account or contract it belongs to. One receipt per period. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc RecordInterestPayment(RecordInterestPaymentRequest) returns (RecordInterestPaymentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // GetInterestProjection estimates the interest of one account with the monthly rows. An estimate, never posted. Permission: finance:ledger:read.
+  rpc GetInterestProjection(GetInterestProjectionRequest) returns (GetInterestProjectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // GetInterestProjections is the batch form for lists: the summary of many accounts in a constant number of queries. Permission: finance:ledger:read.
+  rpc GetInterestProjections(GetInterestProjectionsRequest) returns (GetInterestProjectionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // OpenTermDeposit creates the term-deposit account, its contract and the funding transfer from another account in one
+  // atomic write. The start date is today. Needs idempotency_key. Permission: finance:ledger:write.
+  rpc OpenTermDeposit(OpenTermDepositRequest) returns (OpenTermDepositResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // GetDepositContract returns the contract of a term-deposit account (or by contract id) with its renewal chain, events and open proposal. Permission: finance:ledger:read.
+  rpc GetDepositContract(GetDepositContractRequest) returns (GetDepositContractResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // ListDepositContracts lists the contracts of the accounts the caller can view. Permission: finance:ledger:read.
+  rpc ListDepositContracts(ListDepositContractsRequest) returns (ListDepositContractsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // CorrectDepositTerms fixes a data-entry mistake of a contract while nothing depends on it yet. Needs expected_version. Permission: finance:ledger:write.
+  rpc CorrectDepositTerms(CorrectDepositTermsRequest) returns (CorrectDepositTermsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SetDepositAutoRenew turns the renewal at maturity on or off. Needs expected_version. Permission: finance:ledger:write.
+  rpc SetDepositAutoRenew(SetDepositAutoRenewRequest) returns (SetDepositAutoRenewResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // SettleDepositMaturity settles a matured contract: pays it out or renews it into a new account and contract, in one
+  // atomic write. Needs idempotency_key and expected_version. Permission: finance:ledger:write.
+  rpc SettleDepositMaturity(SettleDepositMaturityRequest) returns (SettleDepositMaturityResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // EarlyWithdrawTermDeposit withdraws a whole deposit before its maturity date from bank-confirmed amounts. Needs idempotency_key and expected_version. Permission: finance:ledger:write.
+  rpc EarlyWithdrawTermDeposit(EarlyWithdrawTermDepositRequest) returns (EarlyWithdrawTermDepositResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // CancelDepositContract cancels a contract that was entered by mistake and reverses its entries. Needs idempotency_key and expected_version. Permission: finance:ledger:write.
+  rpc CancelDepositContract(CancelDepositContractRequest) returns (CancelDepositContractResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
+  // ListRenewalProposals lists the maturities that wait for an action. Permission: finance:ledger:read.
+  rpc ListRenewalProposals(ListRenewalProposalsRequest) returns (ListRenewalProposalsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:read"]
+    };
+  }
+  // DismissRenewalProposal closes a proposal without settling: the contract stays matured. Idempotent by state. Permission: finance:ledger:write.
+  rpc DismissRenewalProposal(DismissRenewalProposalRequest) returns (DismissRenewalProposalResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["finance:ledger:write"]
+    };
+  }
 }
 
 enum AccountType {
@@ -622,6 +724,9 @@ enum AccountType {
   ACCOUNT_TYPE_OTHER = 5;
   // A liability: the balance is the amount owed.
   ACCOUNT_TYPE_CREDIT_CARD = 6;
+  // A fixed-term deposit: an asset with exactly one deposit contract, created only by OpenTermDeposit and moved only by the
+  // deposit workflows (no income, expense or transfer of its own).
+  ACCOUNT_TYPE_TERM_DEPOSIT = 7;
 }
 
 enum AccountVisibility {
@@ -770,6 +875,12 @@ message Account {
   // bank closes it earlier (negative) or later (positive) than that day, -7..7.
   int32 statement_day = 200;
   int32 statement_offset_days = 210;
+  // What the caller may do on this account, from its type, the caller's access and whether it is archived.
+  AccountCapabilities capabilities = 220;
+  // Savings and term deposit: the interest terms in force today (absent when none is set), and for a term deposit the
+  // contract in short. Stored values only: projections are never part of an account (GetInterestProjection(s)).
+  InterestTerms interest_terms = 230;
+  DepositContractSummary deposit_contract = 240;
 }
 
 message AccessGrant {
@@ -1121,6 +1232,12 @@ message GetAccountSummaryResponse {
   int64 transfers_in_minor = 50;
   int64 transfers_out_minor = 60;
   int64 adjustments_minor = 70;
+  // The balance at the start of the month (the opening balance of the account counts as already there) and at its end.
+  int64 opening_balance_minor = 80;
+  int64 closing_balance_minor = 90;
+  // The interest the bank paid for this account in the month (receipts, wherever the money landed), and the part of it that landed in this account.
+  int64 interest_received_minor = 100;
+  int64 interest_credited_minor = 110;
 }
 
 message ListAccountEntriesRequest {
@@ -2044,6 +2161,7 @@ message NotificationSettings {
   bool planned_due = 50; // a planned transaction is due or overdue
   bool savings = 60; // a savings goal reminder: monthly, deadline, overdue, behind, completed
   bool installments = 70; // an installment period is due or overdue
+  bool deposits = 80; // a term deposit nears or passes its maturity, a rate changes or resets, interest is expected
 }
 message Settings {
   string currency = 10;
@@ -2887,4 +3005,589 @@ message ListTransactionsBySourceRequest {
 message ListTransactionsBySourceResponse {
   // Only the sources that have a transaction.
   repeated SourceTransaction transactions = 10;
+}
+
+// ---- savings interest and term deposits ----------------------------------------------------------------------------
+//
+// Interest is an estimate until a bank pays it: nothing here posts a projected amount. Dates are YYYY-MM-DD. Rates are
+// decimal strings in percent per year ("5.2"); money is int64 minor units. Date intervals are half-open: a rate row is
+// in force from effective_from (inclusive) to effective_to (exclusive; empty = open-ended).
+
+enum InterestMethod {
+  INTEREST_METHOD_UNSPECIFIED = 0;
+  INTEREST_METHOD_SIMPLE = 1;
+  INTEREST_METHOD_COMPOUND = 2;
+}
+
+enum DayCount {
+  DAY_COUNT_UNSPECIFIED = 0;
+  DAY_COUNT_ACTUAL_365 = 1;
+  DAY_COUNT_ACTUAL_360 = 2;
+  // 30/360 US (Bond Basis, with the February end-of-month rules).
+  DAY_COUNT_THIRTY_360_US = 3;
+  // European 30E/360.
+  DAY_COUNT_THIRTY_E_360 = 4;
+}
+
+// How estimated interest joins the accrual base (not when the bank pays).
+enum Capitalization {
+  CAPITALIZATION_UNSPECIFIED = 0;
+  CAPITALIZATION_NONE = 1;
+  CAPITALIZATION_DAILY = 2;
+  CAPITALIZATION_MONTHLY = 3;
+  CAPITALIZATION_QUARTERLY = 4;
+  CAPITALIZATION_YEARLY = 5;
+}
+
+// When the bank actually pays interest.
+enum PayoutFrequency {
+  PAYOUT_FREQUENCY_UNSPECIFIED = 0;
+  PAYOUT_FREQUENCY_MONTHLY = 1;
+  PAYOUT_FREQUENCY_QUARTERLY = 2;
+  PAYOUT_FREQUENCY_MATURITY = 3;
+}
+
+// Where periodic interest lands: credited into the account itself, or paid to another account.
+enum InterestDestination {
+  INTEREST_DESTINATION_UNSPECIFIED = 0;
+  INTEREST_DESTINATION_IN_ACCOUNT = 1;
+  INTEREST_DESTINATION_EXTERNAL = 2;
+}
+
+enum RateType {
+  RATE_TYPE_UNSPECIFIED = 0;
+  RATE_TYPE_FIXED = 1;
+  RATE_TYPE_FLOATING = 2;
+}
+
+enum RateAdjustmentPolicy {
+  RATE_ADJUSTMENT_POLICY_UNSPECIFIED = 0;
+  // The bank announces a change; the user enters it.
+  RATE_ADJUSTMENT_POLICY_MANUAL_NOTICE = 1;
+  // The rate may change only on the reset dates.
+  RATE_ADJUSTMENT_POLICY_PERIODIC_RESET = 2;
+}
+
+enum RateResetFrequency {
+  RATE_RESET_FREQUENCY_UNSPECIFIED = 0;
+  RATE_RESET_FREQUENCY_MONTHLY = 1;
+  RATE_RESET_FREQUENCY_QUARTERLY = 2;
+  RATE_RESET_FREQUENCY_SEMIANNUAL = 3;
+  RATE_RESET_FREQUENCY_YEARLY = 4;
+}
+
+enum MaturityInstruction {
+  MATURITY_INSTRUCTION_UNSPECIFIED = 0;
+  MATURITY_INSTRUCTION_PAYOUT = 1;
+  MATURITY_INSTRUCTION_RENEW_PRINCIPAL = 2;
+  MATURITY_INSTRUCTION_RENEW_PRINCIPAL_AND_INTEREST = 3;
+}
+
+// What the bank's terms say about withdrawing early. PENALTY only states that a penalty applies; amounts always come from the user.
+enum EarlyWithdrawalPolicy {
+  EARLY_WITHDRAWAL_POLICY_UNSPECIFIED = 0;
+  EARLY_WITHDRAWAL_POLICY_NOT_ALLOWED = 1;
+  EARLY_WITHDRAWAL_POLICY_PENALTY = 2;
+  EARLY_WITHDRAWAL_POLICY_FORFEIT_INTEREST = 3;
+  EARLY_WITHDRAWAL_POLICY_CUSTOM = 4;
+}
+
+enum DepositStatus {
+  DEPOSIT_STATUS_UNSPECIFIED = 0;
+  DEPOSIT_STATUS_ACTIVE = 1;
+  // Past its maturity date and waiting to be settled.
+  DEPOSIT_STATUS_MATURED = 2;
+  DEPOSIT_STATUS_RENEWED = 3;
+  DEPOSIT_STATUS_CLOSED = 4;
+  DEPOSIT_STATUS_EARLY_WITHDRAWN = 5;
+  DEPOSIT_STATUS_CANCELLED = 6;
+}
+
+enum SettlementAction {
+  SETTLEMENT_ACTION_UNSPECIFIED = 0;
+  SETTLEMENT_ACTION_PAYOUT = 1;
+  SETTLEMENT_ACTION_RENEW_PRINCIPAL = 2;
+  SETTLEMENT_ACTION_RENEW_PRINCIPAL_AND_INTEREST = 3;
+}
+
+enum ProposalMode {
+  PROPOSAL_MODE_UNSPECIFIED = 0;
+  PROPOSAL_MODE_CONFIRM = 1;
+  PROPOSAL_MODE_AUTO_PRINCIPAL = 2;
+}
+
+enum ProposalStatus {
+  PROPOSAL_STATUS_UNSPECIFIED = 0;
+  PROPOSAL_STATUS_PENDING = 1;
+  PROPOSAL_STATUS_EXECUTING = 2;
+  PROPOSAL_STATUS_EXECUTED = 3;
+  PROPOSAL_STATUS_DISMISSED = 4;
+  PROPOSAL_STATUS_FAILED = 5;
+  PROPOSAL_STATUS_SUPERSEDED = 6;
+}
+
+// What the caller may do on an account. Advisory for the UI: the server checks every write again.
+message AccountCapabilities {
+  bool can_create_income = 10;
+  bool can_create_expense = 20;
+  bool can_create_refund = 30;
+  bool can_transfer_in = 40;
+  bool can_transfer_out = 50;
+  bool can_adjust_balance = 60;
+}
+
+// One row of the rate history of an account.
+message InterestTerms {
+  string id = 10;
+  string account_id = 20;
+  string annual_rate_pct = 30;
+  InterestMethod method = 40;
+  DayCount day_count = 50;
+  Capitalization capitalization = 60;
+  PayoutFrequency payout = 70;
+  InterestDestination destination = 80;
+  // Inclusive.
+  string effective_from = 90;
+  // Exclusive; empty = open-ended.
+  string effective_to = 100;
+}
+
+message DepositContractSummary {
+  string id = 10;
+  DepositStatus status = 20;
+  int64 principal_minor = 30;
+  string start_date = 40;
+  string maturity_date = 50;
+  RateType rate_type = 60;
+}
+
+// The terms of the interest of a deposit, as entered.
+message DepositTermsInput {
+  string annual_rate_pct = 10;
+  InterestMethod method = 20;
+  DayCount day_count = 30;
+  Capitalization capitalization = 40;
+  PayoutFrequency payout = 50;
+  InterestDestination destination = 60;
+  RateType rate_type = 70;
+  RateAdjustmentPolicy rate_adjustment_policy = 80;
+  RateResetFrequency rate_reset_frequency = 90;
+}
+
+// The terms of the next contract, declared in advance for an automatic renewal of the principal.
+message AutoRenewTerms {
+  // Only proposes the next maturity date (which then waits for confirmation); the bank's date is the data.
+  int32 term_months = 10;
+  DepositTermsInput terms = 20;
+  MaturityInstruction maturity_instruction = 30;
+}
+
+message DepositContract {
+  string id = 10;
+  string account_id = 20;
+  string account_name = 30;
+  int64 principal_minor = 40;
+  string currency = 50;
+  string start_date = 60;
+  // The bank's date: authoritative.
+  string maturity_date = 70;
+  // True when the date was derived from term_months of an automatic renewal and still waits for the user to confirm it.
+  bool maturity_computed = 80;
+  // Descriptive only, derived from the two dates; 0 when they are not a whole number of months apart.
+  int32 term_months = 90;
+  DepositStatus status = 100;
+  MaturityInstruction maturity_instruction = 110;
+  EarlyWithdrawalPolicy early_withdrawal_policy = 120;
+  string early_note = 130;
+  RateType rate_type = 140;
+  RateAdjustmentPolicy rate_adjustment_policy = 150;
+  RateResetFrequency rate_reset_frequency = 160;
+  bool auto_renew = 170;
+  AutoRenewTerms auto_renew_terms = 180;
+  string interest_account_id = 190;
+  string payout_account_id = 200;
+  string renewed_from = 210;
+  string renewed_into = 220;
+  string closed_on = 230;
+  int64 version = 240;
+  // The interest terms in force today.
+  InterestTerms terms = 250;
+}
+
+message DepositEvent {
+  string id = 10;
+  string event_type = 20;
+  string occurred_on = 30;
+  string note = 40;
+  repeated DepositEventTransaction transactions = 50;
+  google.protobuf.Timestamp created_at = 60;
+}
+
+message DepositEventTransaction {
+  string transaction_id = 10;
+  string role = 20;
+}
+
+// A maturity that waits for an action.
+message RenewalProposal {
+  string id = 10;
+  string contract_id = 20;
+  string account_id = 30;
+  string account_name = 40;
+  string maturity_date = 50;
+  MaturityInstruction instruction = 60;
+  ProposalMode mode = 70;
+  ProposalStatus status = 80;
+  int64 proposed_principal_minor = 90;
+  int64 ledger_balance_snapshot_minor = 100;
+  bool interest_known = 110;
+  string result_contract_id = 120;
+  int32 attempts = 130;
+  string failure_reason = 140;
+  google.protobuf.Timestamp created_at = 150;
+}
+
+// Interest of an account: an estimate. Money is in minor units of the account.
+message InterestProjection {
+  string account_id = 10;
+  // "ok", or "terms_missing" when no interest terms are set (nothing else is filled).
+  string state = 20;
+  string as_of = 30;
+  int64 principal_minor = 40;
+  string annual_rate_pct = 50;
+  InterestMethod method = 60;
+  DayCount day_count = 70;
+  int32 days_elapsed = 80;
+  int32 days_remaining = 90;
+  // Gross interest earned from the start of the accrual to as_of (estimate, paid or not).
+  int64 accrued_total_to_date = 100;
+  // Interest a bank really paid (receipts), wherever it landed.
+  int64 actual_interest_received = 110;
+  // Accrued but not yet received: max(0, accrued - received).
+  int64 projected_interest_to_date = 120;
+  // Gross estimate from as_of to the end of the window.
+  int64 projected_future_interest = 130;
+  // accrued + future, ignoring what was received.
+  int64 gross_projected_interest = 140;
+  // Still expected to arrive: projected_interest_to_date + projected_future_interest, never negative.
+  int64 projected_unreceived_interest = 150;
+  // received + projected_unreceived_interest.
+  int64 expected_total_interest = 160;
+  // received - accrued (signed): why the bank paid more or less than the estimate. Informational, never posted.
+  int64 actual_vs_estimated_variance = 170;
+  // received - estimated over the periods that have a receipt only (0 when nothing is recorded): what to tell the user
+  // about how far the bank was from the estimate. Unrecorded periods are not a shortfall.
+  int64 matched_period_variance = 230;
+  // The actual balance plus the remaining interest that will be credited into this account.
+  int64 projected_balance = 180;
+  int64 projected_maturity_value = 190;
+  string last_calculated_on = 200;
+  // Machine keys of the assumptions behind the estimate.
+  repeated string assumptions = 210;
+  repeated ProjectionMonth monthly = 220;
+}
+
+message ProjectionMonth {
+  // First day of the month.
+  string month = 10;
+  int64 accrued_in_month = 20;
+  int64 cumulative_accrued = 30;
+  // What the bank paid with a receipt dated in that month (past months only).
+  int64 actual_received = 40;
+  // "actual" for a month that is over, "projected" for one that is not.
+  string kind = 50;
+}
+
+message SetInterestTermsRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string account_id = 30;
+  string annual_rate_pct = 40;
+  InterestMethod method = 50;
+  DayCount day_count = 60;
+  Capitalization capitalization = 70;
+  PayoutFrequency payout = 80;
+  InterestDestination destination = 90;
+  string effective_from = 100;
+}
+
+message SetInterestTermsResponse {
+  InterestTerms terms = 10;
+  repeated InterestTerms history = 20;
+  // Keys of non-blocking warnings, e.g. "interest_already_recorded".
+  repeated string warnings = 30;
+  bool replayed = 40;
+}
+
+message ListInterestTermsRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+}
+
+message ListInterestTermsResponse {
+  repeated InterestTerms terms = 10;
+}
+
+message CancelScheduledInterestTermsRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  string terms_id = 30;
+}
+
+message CancelScheduledInterestTermsResponse {
+  repeated InterestTerms history = 10;
+  bool already_applied = 20;
+}
+
+message RecordInterestPaymentRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  // The savings or term-deposit account that earned the interest.
+  string account_id = 30;
+  // The account the bank paid it into (the same account, or another one).
+  string received_into_account_id = 40;
+  int64 amount_minor = 50;
+  string occurred_on = 60;
+  // The interest period [period_from, period_to) this payment settles.
+  string period_from = 70;
+  string period_to = 80;
+  string note = 90;
+  // The member the interest is booked under; empty = the owner of the account.
+  string paid_by = 100;
+}
+
+message RecordInterestPaymentResponse {
+  Transaction transaction = 10;
+  bool replayed = 20;
+}
+
+message GetInterestProjectionRequest {
+  string workspace_id = 10;
+  string account_id = 20;
+  // Empty = today of the workspace.
+  string as_of = 30;
+}
+
+message GetInterestProjectionResponse {
+  InterestProjection projection = 10;
+}
+
+message GetInterestProjectionsRequest {
+  string workspace_id = 10;
+  // At most 100.
+  repeated string account_ids = 20;
+  string as_of = 30;
+}
+
+message GetInterestProjectionsResponse {
+  // Without the monthly rows; accounts the caller cannot view are left out.
+  repeated InterestProjection projections = 10;
+}
+
+// The contract of a deposit: what the bank agreed (the data), as entered.
+message DepositContractInput {
+  string name = 10;
+  string maturity_date = 20;
+  DepositTermsInput terms = 30;
+  MaturityInstruction maturity_instruction = 40;
+  EarlyWithdrawalPolicy early_withdrawal_policy = 50;
+  string early_note = 60;
+  bool auto_renew = 70;
+  AutoRenewTerms auto_renew_terms = 80;
+  // Where interest goes when the contract renews the principal only, and where a payout goes.
+  string interest_account_id = 90;
+  string payout_account_id = 100;
+  AccountVisibility visibility = 110;
+  bool include_in_overview = 120;
+  // With RESTRICTED visibility: the members who may see (or also write) the new account, besides its owner.
+  repeated AccessGrant grants = 130;
+}
+
+message OpenTermDepositRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  // The account the money comes from (an asset account in the same currency). Not used for an existing deposit.
+  string source_account_id = 30;
+  int64 principal_minor = 40;
+  // A new deposit starts today of the workspace. An existing deposit (existing = true) starts on the day it really did,
+  // today or earlier.
+  string start_date = 50;
+  DepositContractInput contract = 60;
+  string note = 70;
+  // A deposit that already existed before it was entered: no account funds it, its principal is recorded as the opening
+  // balance of the new account on the start date (not an income, not a transfer). Interest the bank paid since is entered
+  // afterwards, period by period, with RecordInterestPayment.
+  bool existing = 80;
+  // Existing deposit only: the currency (empty = the default currency of the workspace).
+  string currency = 90;
+}
+
+message OpenTermDepositResponse {
+  Account account = 10;
+  DepositContract contract = 20;
+  Transaction funding = 30;
+  bool replayed = 40;
+}
+
+message GetDepositContractRequest {
+  string workspace_id = 10;
+  // Either one.
+  string account_id = 20;
+  string contract_id = 30;
+}
+
+message GetDepositContractResponse {
+  DepositContract contract = 10;
+  // The chain of renewals this contract belongs to, oldest first.
+  repeated DepositContract chain = 20;
+  RenewalProposal proposal = 30;
+  repeated DepositEvent events = 40;
+  InterestTerms terms_history_head = 50;
+}
+
+message ListDepositContractsRequest {
+  string workspace_id = 10;
+  bool include_terminal = 20;
+}
+
+message ListDepositContractsResponse {
+  repeated DepositContract contracts = 10;
+}
+
+message CorrectDepositTermsRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string contract_id = 30;
+  int64 expected_version = 40;
+  string reason = 50;
+  // Fields to change; absent/unspecified keeps the value.
+  DepositTermsInput terms = 60;
+  string maturity_date = 70;
+}
+
+message CorrectDepositTermsResponse {
+  DepositContract contract = 10;
+  bool replayed = 20;
+}
+
+message SetDepositAutoRenewRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string contract_id = 30;
+  int64 expected_version = 40;
+  bool auto_renew = 50;
+  AutoRenewTerms auto_renew_terms = 60;
+}
+
+message SetDepositAutoRenewResponse {
+  DepositContract contract = 10;
+  bool replayed = 20;
+}
+
+// An amount a bank withholds (tax, a fee, a penalty), posted as an expense on the deposit account.
+message Deduction {
+  int64 amount_minor = 10;
+  // An expense category; empty = the system category of the operation.
+  string category_id = 20;
+  string note = 30;
+}
+
+message SettleDepositMaturityRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string contract_id = 30;
+  int64 expected_version = 40;
+  SettlementAction action = 50;
+  // The rollover or payout date: on or after the maturity date, not in the future.
+  string settled_on = 60;
+  // The principal the bank returns (must equal the contract principal).
+  int64 principal_minor = 70;
+  // Interest already credited into this deposit account and still in it.
+  int64 credited_interest_minor = 80;
+  // Gross interest the bank pays now, not recorded yet.
+  int64 unpaid_interest_minor = 90;
+  // What the bank withholds from the interest (not from the principal).
+  repeated Deduction deductions = 100;
+  // PAYOUT: the account that receives everything, and the cash that reached it (must equal the total).
+  string payout_account_id = 110;
+  int64 net_received_minor = 120;
+  // RENEW_PRINCIPAL: where the interest goes.
+  string interest_account_id = 130;
+  // RENEW_*: the new contract (its maturity date is required: it comes from the bank).
+  DepositContractInput new_contract = 140;
+  // The member the interest and the withheld amounts are booked under; empty = the owner of the deposit account.
+  string paid_by = 150;
+}
+
+message SettleDepositMaturityResponse {
+  DepositContract contract = 10;
+  // The contract the old one was renewed into, with its new account.
+  DepositContract new_contract = 20;
+  Account new_account = 30;
+  repeated Transaction transactions = 40;
+  // What the server used: the ledger balance, principal, credited and unpaid interest, withheld and the total settled.
+  int64 ledger_balance_minor = 50;
+  int64 withheld_minor = 60;
+  int64 total_settled_minor = 70;
+  bool replayed = 80;
+}
+
+message EarlyWithdrawTermDepositRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string contract_id = 30;
+  int64 expected_version = 40;
+  string withdrawn_on = 50;
+  string receiving_account_id = 60;
+  // Interest the bank paid (>= 0).
+  int64 interest_paid_minor = 70;
+  repeated Deduction deductions = 80;
+  // The cash that reached the receiving account: must equal balance + interest - deductions.
+  int64 net_received_minor = 90;
+  // Required when the contract's policy is NOT_ALLOWED.
+  string override_reason = 100;
+  // The member the interest and the fees are booked under; empty = the owner of the deposit account.
+  string paid_by = 110;
+}
+
+message EarlyWithdrawTermDepositResponse {
+  DepositContract contract = 10;
+  repeated Transaction transactions = 20;
+  int64 ledger_balance_minor = 30;
+  // Keys of non-blocking warnings, e.g. "penalty_policy_without_deduction".
+  repeated string warnings = 40;
+  bool replayed = 50;
+}
+
+message CancelDepositContractRequest {
+  string workspace_id = 10;
+  string idempotency_key = 20;
+  string contract_id = 30;
+  int64 expected_version = 40;
+  string reason = 50;
+}
+
+message CancelDepositContractResponse {
+  DepositContract contract = 10;
+  bool replayed = 20;
+}
+
+message ListRenewalProposalsRequest {
+  string workspace_id = 10;
+  // Default: pending and failed ones only.
+  bool include_resolved = 20;
+}
+
+message ListRenewalProposalsResponse {
+  repeated RenewalProposal proposals = 10;
+}
+
+message DismissRenewalProposalRequest {
+  string workspace_id = 10;
+  string proposal_id = 20;
+}
+
+message DismissRenewalProposalResponse {
+  RenewalProposal proposal = 10;
+  bool already_applied = 20;
 }
