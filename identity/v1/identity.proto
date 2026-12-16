@@ -1128,17 +1128,23 @@ message GetUIStyleResponse {
   string ui_style = 10;
   // Palette of each style: {"saas":"aurora","glass":"ocean","mono":"aurora"}.
   map<string, string> ui_palettes = 20;
+  // Animation of the light/dark switch for every user: none (the default), circle, wipe-right, wipe-left,
+  // wipe-down, wipe-up, diagonal, slide, slide-up, blur or fade. Empty means none.
+  string ui_theme_effect = 30;
 }
 
 message SetUIStyleRequest {
   string ui_style = 10;
   // Palette per style; a style left out keeps its stored palette.
   map<string, string> ui_palettes = 20;
+  // The animation of the theme switch; empty keeps the stored one.
+  string ui_theme_effect = 30;
 }
 
 message SetUIStyleResponse {
   string ui_style = 10;
   map<string, string> ui_palettes = 20;
+  string ui_theme_effect = 30;
 }
 
 message GetRegistrationSettingsRequest {}
