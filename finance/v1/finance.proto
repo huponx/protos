@@ -3007,7 +3007,6 @@ message ListTransactionsBySourceResponse {
   repeated SourceTransaction transactions = 10;
 }
 
-
 // ---- savings interest and term deposits ----------------------------------------------------------------------------
 //
 // Interest is an estimate until a bank pays it: nothing here posts a projected amount. Dates are YYYY-MM-DD. Rates are
