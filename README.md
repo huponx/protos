@@ -10,13 +10,12 @@ courier/v1/courier.proto
 dictionary/v1/dictionary.proto
 dictionary/v1/permissions.proto   # every permission of the service, in one file
 identity/v1/{identity,permissions}.proto
-bill/v1/permissions.proto         # no RPCs yet: only the permission names
 system/v1/permissions.proto       # checked by the gateway itself
 authz/v1/options.proto            # the options below
 scripts/                 # verify.sh, generate.sh, lib.sh, install-scalapb.sh
 ```
 
-Add a new API by adding `bill/v1/bill.proto` here. Do not create a new repo.
+Add a new API by adding `<service>/v1/<service>.proto` here. Do not create a new repo.
 
 ## Permissions
 
