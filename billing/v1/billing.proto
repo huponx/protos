@@ -289,6 +289,11 @@ message Bill {
   string source_label = 320;
   // The Finance account the payment form offers first (empty: none). An imported bill gets it from the settings of its connection.
   string default_account_id = 330;
+  // For a bill of a prepaid template (one with a bonus): the last day it covers (YYYY-MM-DD, inclusive; it covers
+  // period_on..covers_to), the months it covers (paid + bonus) and how many of them were free. Empty/0 otherwise.
+  string covers_to = 340;
+  int32 covered_months = 350;
+  int32 bonus_months = 360;
 }
 
 message Payment {
@@ -359,6 +364,9 @@ message Recurrence {
   int32 day_of_month = 40;
   int32 month = 50;
   string anchor_on = 60;
+  // Months given free on top of the months paid: unit is month and every = paid + bonus. 0 = none. Absent on an update
+  // means unchanged, like the rest of the rule.
+  int32 bonus_months = 70;
 }
 
 message Template {
