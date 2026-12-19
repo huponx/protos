@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package library.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/library/v1;libraryv1";
+// Every permission of the library service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "library:book:read"
+      description: "Read the ebooks of the own library and the shelves of the families the user belongs to, with the reading state, the notes and the statistics"
+    },
+    {
+      name: "library:book:write"
+      description: "Upload, change, delete and share ebooks; save the reading position, the highlights, the notes and the reading sessions"
+    },
+    {
+      name: "library:settings:read"
+      description: "See the settings of the library (default storage quota, file limit, sharing) and the quota of a user"
+    },
+    {
+      name: "library:settings:write"
+      description: "Change the settings of the library and the storage quota of a user"
+    },
+    {
+      name: "library:quota:read"
+      description: "See the storage a user takes in the library"
+    },
+    {
+      name: "library:quota:write"
+      description: "Set the storage quota of a user and recompute what the user takes"
+    }
+  ]
+};

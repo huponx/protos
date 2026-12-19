@@ -1,0 +1,721 @@
+syntax = "proto3";
+
+package library.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/library/v1;libraryv1";
+
+// LibraryService keeps the ebooks (EPUB, PDF and MOBI/AZW3 without DRM) of the users, what they read of them (position, highlights, notes, time) and who
+// they share them with. A file is stored once, by the sha256 of its content (the blob); a user holds a book (an entry of the
+// own library) that points at a blob, so a second upload or a share costs no disk. The owner of the storage quota is the user who
+// uploaded the blob first (the payer). The reading state belongs to the user and the blob, not to the entry, so it survives a
+// revoked share and an entry saved later.
+//
+// Codes are lowercase strings:
+//   format: epub | pdf | mobi (a Kindle book without DRM: .mobi or .azw3)          origin: uploaded | shared          state: active | revoked
+//   annotation kind: highlight | note | bookmark
+//   share status: pending | accepted | declined | revoked
+// A locator is JSON: {"type":"epub-cfi","cfi":"epubcfi(...)"} or {"type":"pdf","page":N,"rects":[[x,y,w,h]...]} with the
+// rectangles normalised 0..1 on the page. Errors carry a stable `reason` (see reasons.json of the service) and params.
+service LibraryService {
+  // UploadBook receives an ebook (the first message has the file name and the shelf options, every message may carry a part of
+  // the file in `data`), checks it, stores it once by content and adds it to the library of the caller. workspace_id is only
+  // used to put the book on the shelf of that family (share_with_workspace). Fails with INVALID_ARGUMENT (book_unsupported,
+  // book_too_large, book_empty), RESOURCE_EXHAUSTED (storage_quota_exceeded). Permission: library:book:write.
+  rpc UploadBook(stream UploadBookRequest) returns (UploadBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // ListShelf lists the shelf of a workspace, newest first, a page at a time (page_size, page_token, next_page_token) and
+  // optionally only the books that match a query: for the personal workspace the books of the caller (own and shared with them),
+  // for a family the books its members put on the shelf. INVALID_ARGUMENT invalid_page_token for a token this list did not give. Permission: library:book:read.
+  rpc ListShelf(ListShelfRequest) returns (ListShelfResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // GetBook returns one entry of the library of the caller. Permission: library:book:read.
+  rpc GetBook(GetBookRequest) returns (GetBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // UpdateBook changes the title, author or language of an entry (the metadata is the caller's own). Permission: library:book:write.
+  rpc UpdateBook(UpdateBookRequest) returns (UpdateBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // SetBookCover receives an image (client stream: the first message has book_id, every message may carry a part of the image in
+  // `data`) and makes it the cover of an entry of the caller, in place of the one of the file; nobody else who holds the file sees
+  // it. At most 2 MiB, JPEG, PNG, GIF or WebP; it takes that much of the caller's quota. Fails with INVALID_ARGUMENT (cover_invalid,
+  // cover_too_large), RESOURCE_EXHAUSTED (storage_quota_exceeded). Permission: library:book:write.
+  rpc SetBookCover(stream SetBookCoverRequest) returns (SetBookCoverResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // RemoveBookCover takes the chosen cover of an entry away (the entry shows the cover of the file again) and gives its bytes back
+  // to the quota. Not an error when there is none. Permission: library:book:write.
+  rpc RemoveBookCover(RemoveBookCoverRequest) returns (RemoveBookCoverResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // SetBookFavorite marks an entry of the caller as a favourite, or takes the mark away. It is the caller's own mark: it changes nothing
+  // for others who hold the file and does not change the version of the entry. Permission: library:book:write.
+  rpc SetBookFavorite(SetBookFavoriteRequest) returns (SetBookFavoriteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // DeleteBook removes an entry of the library of the caller. The file goes when nobody holds it any more; the storage the caller
+  // paid for is handed over to another holder or to the system. Permission: library:book:write.
+  rpc DeleteBook(DeleteBookRequest) returns (DeleteBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // CreateFileUrl makes a signed URL (valid 10 minutes) of the file, for the HTTP plane that serves it with Range. The entry has
+  // to be active and the caller's, or (workspace_id) on the shelf of a family the caller belongs to. Permission: library:book:read.
+  rpc CreateFileUrl(CreateFileUrlRequest) returns (CreateFileUrlResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // ShareToWorkspace puts a book of the caller on the shelf of a family they belong to. Permission: library:book:write.
+  rpc ShareToWorkspace(ShareToWorkspaceRequest) returns (ShareToWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // UnshareFromWorkspace takes a book off the shelf of a family: the one who put it there or an owner/admin of the family.
+  // Permission: library:book:write.
+  rpc UnshareFromWorkspace(UnshareFromWorkspaceRequest) returns (UnshareFromWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // SaveToMyLibrary keeps a book of a family shelf in the own library (an entry of origin shared; no disk, no quota).
+  // Permission: library:book:write.
+  rpc SaveToMyLibrary(SaveToMyLibraryRequest) returns (SaveToMyLibraryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+
+  // GetPosition returns where the caller stopped reading a book (NOT_FOUND-free: an empty answer when there is none).
+  // Permission: library:book:read.
+  rpc GetPosition(GetPositionRequest) returns (GetPositionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // PutPosition saves the position when it is newer (by read_at) than the stored one; the answer is the position that stands.
+  // Permission: library:book:write.
+  rpc PutPosition(PutPositionRequest) returns (PutPositionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // ListPositions returns the positions of every book of the caller (for the first sync of a device). Permission: library:book:read.
+  rpc ListPositions(ListPositionsRequest) returns (ListPositionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // ListAnnotations returns the highlights, notes and bookmarks of the caller changed after a cursor (seq), tombstones
+  // included, so a device can pull what the others wrote. Permission: library:book:read.
+  rpc ListAnnotations(ListAnnotationsRequest) returns (ListAnnotationsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // UpsertAnnotations writes a batch of annotations; ids come from the client, so a retry changes nothing; the later updated_at
+  // wins. Permission: library:book:write.
+  rpc UpsertAnnotations(UpsertAnnotationsRequest) returns (UpsertAnnotationsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // RecordSessions writes a batch of reading sessions; ids come from the client, so a retry changes nothing. Permission: library:book:write.
+  rpc RecordSessions(RecordSessionsRequest) returns (RecordSessionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // GetStats returns the reading time per day, the books finished and the streak, by days of the time zone of the caller.
+  // Permission: library:book:read.
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // ListBookStats lists the time the caller read each book (and how far they are), the most read first, a page at a time; or, with
+  // content_ids, just those books. Permission: library:book:read.
+  rpc ListBookStats(ListBookStatsRequest) returns (ListBookStatsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // GetMyStorage returns what the caller's uploads take and the limit in effect. Permission: library:book:read.
+  rpc GetMyStorage(GetMyStorageRequest) returns (GetMyStorageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+
+  // ShareBook invites a person, by e-mail, to read a book of the caller. The e-mail is not looked up: the invitation waits for
+  // whoever opens the library with that verified address. Permission: library:book:write.
+  rpc ShareBook(ShareBookRequest) returns (ShareBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // ListShares lists the invitations the caller received (incoming) or made (outgoing). Permission: library:book:read.
+  rpc ListShares(ListSharesRequest) returns (ListSharesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // RespondShare accepts or declines an invitation; every failure is NOT_FOUND share_not_found. Permission: library:book:write.
+  rpc RespondShare(RespondShareRequest) returns (RespondShareResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // RevokeShare takes a share back: the entry of the recipient turns revoked (the notes stay, the file goes).
+  // Permission: library:book:write.
+  rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // CreateInvite makes an invite link for a book; the token is in the answer once and is stored hashed. Permission: library:book:write.
+  rpc CreateInvite(CreateInviteRequest) returns (CreateInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // ListInvites lists the invite links of the caller. Permission: library:book:read.
+  rpc ListInvites(ListInvitesRequest) returns (ListInvitesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // RevokeInvite switches an invite link off. Permission: library:book:write.
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+  // PreviewInvite tells the title and who shares it, nothing more. Every failure is NOT_FOUND invite_not_found. Permission: library:book:read.
+  rpc PreviewInvite(PreviewInviteRequest) returns (PreviewInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:read"]
+    };
+  }
+  // RedeemInvite adds the book to the library of the caller (origin shared). Rate limited. Permission: library:book:write.
+  rpc RedeemInvite(RedeemInviteRequest) returns (RedeemInviteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
+
+  // GetSettings returns the settings of the library. Permission: library:settings:read.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:settings:read"]
+    };
+  }
+  // UpdateSettings changes them. Permission: library:settings:write.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:settings:write"]
+    };
+  }
+  // GetUserQuota returns what a user takes, the limit set for the user and the limit in effect. Permission: library:quota:read.
+  rpc GetUserQuota(GetUserQuotaRequest) returns (GetUserQuotaResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:quota:read"]
+    };
+  }
+  // SetUserQuota sets the own limit of a user (0: the default again). Permission: library:quota:write.
+  rpc SetUserQuota(SetUserQuotaRequest) returns (SetUserQuotaResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:quota:write"]
+    };
+  }
+  // RecalculateUsage recomputes what a user takes from the blobs the user pays for. Permission: library:quota:write.
+  rpc RecalculateUsage(RecalculateUsageRequest) returns (RecalculateUsageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:quota:write"]
+    };
+  }
+  // CleanSystemFund tidies what no user pays for: it gives the payment of a file that people still hold to the earliest holder whose
+  // quota has room, and collects the files nobody holds that have waited a few minutes. It deletes no book of any user. Answers with
+  // what it did and what the fund holds afterwards. Permission: library:quota:write.
+  rpc CleanSystemFund(CleanSystemFundRequest) returns (CleanSystemFundResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:quota:write"]
+    };
+  }
+}
+
+// ---- books ----
+
+message Book {
+  string id = 1;
+  // The sha256 (hex) of the file: the key of the reading state.
+  string content_id = 2;
+  string format = 3;
+  string title = 4;
+  string author = 5;
+  string language = 6;
+  string origin = 7;
+  string state = 8;
+  int64 size_bytes = 9;
+  int32 page_count = 10;
+  // The book has a cover (its own, or the one of the file).
+  bool has_cover = 11;
+  int64 version = 12;
+  // Who shared the book (the owner of the share, or the member who put it on the family shelf) and their name when known.
+  string shared_by = 13;
+  string shared_by_name = 14;
+  // The families whose shelf the book is on (only for the caller's own books).
+  repeated string shelf_workspace_ids = 15;
+  // The caller already has the book in their library (family shelf rows).
+  bool in_my_library = 16;
+  google.protobuf.Timestamp created_at = 17;
+  google.protobuf.Timestamp updated_at = 18;
+  // The cover is one the owner chose (SetBookCover), not the one of the file.
+  bool own_cover = 19;
+  // The caller marked the entry as a favourite (only for the caller's own entries).
+  bool favorite = 20;
+  // Family shelf rows: the id of the caller's own entry of the same file ("" when they have none). `favorite` is then the mark on that
+  // entry, and SetBookFavorite takes this id.
+  string my_book_id = 21;
+}
+
+message UploadBookRequest {
+  // The name of the file (the title when the book has none). First message.
+  string filename = 1;
+  // The family to put the book on the shelf of; with share_with_workspace.
+  string workspace_id = 2;
+  // 1 puts the book on the shelf of workspace_id (an int, not a bool: the upload route reads it from the query string, where protojson
+  // takes "1" for a number but not "true" for a bool).
+  int32 share_with_workspace = 3;
+  bytes data = 4;
+}
+message UploadBookResponse {
+  Book book = 1;
+  // The file was already stored (by anyone): nothing was written and no quota was used.
+  bool duplicate = 2;
+}
+
+message ListShelfRequest {
+  string workspace_id = 1;
+  // At most this many books (default 48, at most 100).
+  int32 page_size = 2;
+  // The next_page_token of the previous page.
+  string page_token = 3;
+  // Only books whose title or author contains this text (case insensitive).
+  string query = 4;
+  // 1: only the favourites of the caller (the personal shelf; an int, as share_with_workspace: the route reads it from the query string).
+  int32 favorites_only = 5;
+}
+message ListShelfResponse {
+  repeated Book books = 1;
+  // Empty on the last page. Pages are newest first and a book that arrives while the caller pages never repeats a row.
+  string next_page_token = 2;
+}
+
+message GetBookRequest {
+  string book_id = 1;
+}
+message GetBookResponse {
+  Book book = 1;
+}
+
+message UpdateBookRequest {
+  string book_id = 1;
+  string title = 2;
+  string author = 3;
+  string language = 4;
+  int64 expected_version = 5;
+}
+message UpdateBookResponse {
+  Book book = 1;
+}
+
+message SetBookCoverRequest {
+  // The entry. First message.
+  string book_id = 1;
+  bytes data = 2;
+}
+message SetBookCoverResponse {
+  Book book = 1;
+}
+
+message RemoveBookCoverRequest {
+  string book_id = 1;
+}
+message RemoveBookCoverResponse {
+  Book book = 1;
+}
+
+message SetBookFavoriteRequest {
+  string book_id = 1;
+  bool favorite = 2;
+}
+message SetBookFavoriteResponse {
+  Book book = 1;
+}
+
+message DeleteBookRequest {
+  string book_id = 1;
+}
+message DeleteBookResponse {}
+
+message CreateFileUrlRequest {
+  string book_id = 1;
+  // Read a book of the shelf of this family.
+  string workspace_id = 2;
+  // 1: the cover instead of the file (an int: the route reads it from the query string, where protojson takes "1" for a number but not "true" for a bool).
+  int32 cover = 3;
+}
+message CreateFileUrlResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  string format = 3;
+  int64 size_bytes = 4;
+  string content_id = 5;
+}
+
+message ShareToWorkspaceRequest {
+  string workspace_id = 1;
+  string book_id = 2;
+}
+message ShareToWorkspaceResponse {}
+
+message UnshareFromWorkspaceRequest {
+  string workspace_id = 1;
+  string book_id = 2;
+}
+message UnshareFromWorkspaceResponse {}
+
+message SaveToMyLibraryRequest {
+  string workspace_id = 1;
+  string book_id = 2;
+}
+message SaveToMyLibraryResponse {
+  Book book = 1;
+}
+
+// ---- reading state ----
+
+message Position {
+  string content_id = 1;
+  google.protobuf.Struct locator = 2;
+  float progress = 3;
+  string device_id = 4;
+  google.protobuf.Timestamp read_at = 5;
+}
+
+message GetPositionRequest {
+  string book_id = 1;
+  // The family whose shelf the book is on, when the caller has no entry of their own.
+  string workspace_id = 2;
+}
+message GetPositionResponse {
+  Position position = 1;
+}
+
+message PutPositionRequest {
+  string book_id = 1;
+  string workspace_id = 2;
+  Position position = 3;
+}
+message PutPositionResponse {
+  // The position that stands after the call (the sent one, or a newer one from another device).
+  Position position = 1;
+  bool applied = 2;
+}
+
+message ListPositionsRequest {}
+message ListPositionsResponse {
+  repeated Position positions = 1;
+}
+
+message Quote {
+  string exact = 1;
+  string prefix = 2;
+  string suffix = 3;
+}
+
+message Annotation {
+  // Made by the client (UUID).
+  string id = 1;
+  string content_id = 2;
+  string kind = 3;
+  google.protobuf.Struct locator = 4;
+  Quote quote = 5;
+  string color = 6;
+  string note = 7;
+  // The cursor of ListAnnotations; set by the server.
+  int64 seq = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  bool deleted = 10;
+}
+
+message ListAnnotationsRequest {
+  int64 updated_since_seq = 1;
+  int32 page_size = 2;
+}
+message ListAnnotationsResponse {
+  repeated Annotation annotations = 1;
+  // The cursor to continue from; has_more says there is more.
+  int64 next_seq = 2;
+  bool has_more = 3;
+  // The books the caller lost access to (revoked entries): a device drops its offline copy.
+  repeated string revoked_content_ids = 4;
+}
+
+message UpsertAnnotationsRequest {
+  repeated Annotation annotations = 1;
+}
+message UpsertAnnotationsResponse {
+  // What stands after the write (a newer version of the same id on the server wins), with the seq.
+  repeated Annotation annotations = 1;
+}
+
+message ReadingSession {
+  string id = 1;
+  string content_id = 2;
+  google.protobuf.Timestamp started_at = 3;
+  int32 active_seconds = 4;
+  float progress_from = 5;
+  float progress_to = 6;
+  string device_id = 7;
+}
+message RecordSessionsRequest {
+  repeated ReadingSession sessions = 1;
+}
+message RecordSessionsResponse {
+  int32 recorded = 1;
+}
+
+message GetStatsRequest {
+  // IANA time zone of the caller (default UTC).
+  string tz = 1;
+  // Days of the chart (1..365, default 30).
+  int32 days = 2;
+}
+message DayStat {
+  // YYYY-MM-DD.
+  string day = 1;
+  int32 seconds = 2;
+}
+message BookStat {
+  string book_id = 1;
+  string content_id = 2;
+  string title = 3;
+  int64 seconds = 4;
+  float progress = 5;
+}
+message GetStatsResponse {
+  int64 total_seconds = 1;
+  int32 books_finished = 2;
+  int32 current_streak_days = 3;
+  int32 longest_streak_days = 4;
+  repeated DayStat days = 5;
+  reserved 6; // the books moved to ListBookStats
+  reserved "books";
+}
+
+message ListBookStatsRequest {
+  // At most this many books (default 20, at most 100).
+  int32 page_size = 1;
+  // The next_page_token of the previous page.
+  string page_token = 2;
+  // Only these books (sha256 of the content, comma separated, at most 100); no paging then. A string, not a repeated field: the
+  // route reads it from the query string.
+  string content_ids = 3;
+}
+message ListBookStatsResponse {
+  repeated BookStat books = 1;
+  // Empty on the last page. The order is the time read, then the content id; reading goes on while the caller pages, so a book
+  // that was read in the meantime can move.
+  string next_page_token = 2;
+}
+
+message CleanSystemFundRequest {}
+message CleanSystemFundResponse {
+  // Files whose payment passed to a holder, and their size (now counted in that holder's storage).
+  int32 reassigned = 1;
+  int64 reassigned_bytes = 2;
+  // Files nobody held that were deleted from the disk.
+  int32 collected = 3;
+  // What the fund holds now: files held by people who have no room, and files waiting for the collector.
+  int64 remaining_bytes = 4;
+}
+
+message GetMyStorageRequest {}
+message GetMyStorageResponse {
+  int64 used_bytes = 1;
+  int64 limit_bytes = 2;
+  int64 max_file_bytes = 3;
+}
+
+// ---- sharing ----
+
+message Share {
+  string id = 1;
+  string book_id = 2;
+  string title = 3;
+  string owner_id = 4;
+  string owner_name = 5;
+  string recipient_email = 6;
+  string status = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp responded_at = 9;
+}
+
+message ShareBookRequest {
+  string book_id = 1;
+  string recipient_email = 2;
+}
+message ShareBookResponse {
+  Share share = 1;
+}
+
+message ListSharesRequest {
+  // incoming | outgoing
+  string direction = 1;
+}
+message ListSharesResponse {
+  repeated Share shares = 1;
+}
+
+message RespondShareRequest {
+  string share_id = 1;
+  bool accept = 2;
+}
+message RespondShareResponse {
+  Book book = 1;
+}
+
+message RevokeShareRequest {
+  string share_id = 1;
+}
+message RevokeShareResponse {}
+
+message Invite {
+  string id = 1;
+  string book_id = 2;
+  string title = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  int32 max_uses = 5;
+  int32 uses = 6;
+  google.protobuf.Timestamp revoked_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateInviteRequest {
+  string book_id = 1;
+  // Seconds the link stays valid (capped by the settings).
+  int64 ttl_seconds = 2;
+  int32 max_uses = 3;
+}
+message CreateInviteResponse {
+  Invite invite = 1;
+  // The secret of the link; never shown again.
+  string token = 2;
+}
+
+message ListInvitesRequest {}
+message ListInvitesResponse {
+  repeated Invite invites = 1;
+}
+
+message RevokeInviteRequest {
+  string invite_id = 1;
+}
+message RevokeInviteResponse {}
+
+message PreviewInviteRequest {
+  string token = 1;
+}
+message PreviewInviteResponse {
+  string title = 1;
+  string author = 2;
+  string shared_by_name = 3;
+  string format = 4;
+}
+
+message RedeemInviteRequest {
+  string token = 1;
+}
+message RedeemInviteResponse {
+  Book book = 1;
+}
+
+// ---- admin ----
+
+message Settings {
+  // The storage a user may use when no own limit is set.
+  int64 default_user_quota_bytes = 1;
+  int64 max_file_bytes = 2;
+  bool sharing_enabled = 3;
+  // The longest an invite link may live, in seconds.
+  int64 invite_max_ttl_seconds = 4;
+  // What the environment allows (read only).
+  int64 default_user_quota_ceiling_bytes = 5;
+  int64 max_file_ceiling_bytes = 6;
+  // What the blobs nobody pays for take (the system fund), and the whole of the disk the library uses.
+  int64 system_fund_bytes = 7;
+  int64 total_blob_bytes = 8;
+  int64 blob_count = 9;
+}
+message GetSettingsRequest {}
+message GetSettingsResponse {
+  Settings settings = 1;
+}
+message UpdateSettingsRequest {
+  Settings settings = 1;
+}
+message UpdateSettingsResponse {
+  Settings settings = 1;
+}
+
+message UserQuota {
+  int64 used_bytes = 1;
+  // The own limit of the user; 0 when none.
+  int64 override_bytes = 2;
+  int64 effective_bytes = 3;
+}
+message GetUserQuotaRequest {
+  string user_id = 1;
+}
+message GetUserQuotaResponse {
+  UserQuota quota = 1;
+}
+message SetUserQuotaRequest {
+  string user_id = 1;
+  // 0 removes the own limit.
+  int64 quota_bytes = 2;
+}
+message SetUserQuotaResponse {
+  UserQuota quota = 1;
+}
+message RecalculateUsageRequest {
+  string user_id = 1;
+}
+message RecalculateUsageResponse {
+  UserQuota quota = 1;
+  int64 previous_used_bytes = 2;
+}
