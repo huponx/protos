@@ -2568,6 +2568,8 @@ enum InstallmentPlanStatus {
   INSTALLMENT_PLAN_STATUS_ACTIVE = 1;
   INSTALLMENT_PLAN_STATUS_SETTLED = 2;
   INSTALLMENT_PLAN_STATUS_CANCELLED = 3;
+  // Every period is paid or waived: nothing is left to pay. The plan goes back to ACTIVE when a payment is undone.
+  INSTALLMENT_PLAN_STATUS_COMPLETED = 4;
 }
 // The stored status of a period; due / overdue are derived flags of InstallmentPeriod.
 enum InstallmentPeriodStatus {
