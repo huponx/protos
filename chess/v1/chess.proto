@@ -534,6 +534,9 @@ message ListWorksheetPuzzlesRequest {
   bool group_by_theme = 11;
   // A short code made by ShortenWorksheet: the same as asking for its ids.
   string code = 12;
+  // With several themes: only puzzles that carry exactly one of them (none of the other asked themes), so the groups do not
+  // overlap. Off (default): a puzzle may carry several of the asked themes.
+  bool exclusive_themes = 13;
 }
 
 // WorksheetItem is a puzzle ready to print: the position to solve (the opponent's first move already played) and the
