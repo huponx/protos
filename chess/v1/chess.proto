@@ -140,6 +140,42 @@ service PuzzleService {
       any_of: ["chess:puzzle:play"]
     };
   }
+  // ListWorksheetPuzzles picks the puzzles of a printable worksheet (up to 120 in all, in one or more versions) without
+  // opening an attempt. It is read-only: RecordWorksheet marks what was printed.
+  rpc ListWorksheetPuzzles(ListWorksheetPuzzlesRequest) returns (ListWorksheetPuzzlesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // RecordWorksheet remembers that the puzzles were printed, so a later worksheet with skip_printed leaves them out.
+  rpc RecordWorksheet(RecordWorksheetRequest) returns (RecordWorksheetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // SaveWorksheet keeps a worksheet under a name (a new one, or the one of `id`: a rename or new content).
+  rpc SaveWorksheet(SaveWorksheetRequest) returns (SaveWorksheetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  // ShortenWorksheet stores a list of puzzle ids under a short code (the same ids give the same code), so a QR code stays
+  // small however many puzzles the worksheet has. ListWorksheetPuzzles opens it again with `code`.
+  rpc ShortenWorksheet(ShortenWorksheetRequest) returns (ShortenWorksheetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  rpc ListWorksheets(ListWorksheetsRequest) returns (ListWorksheetsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
+  rpc DeleteWorksheet(DeleteWorksheetRequest) returns (DeleteWorksheetResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["chess:puzzle:play"]
+    };
+  }
   // GetDailyStatus is the portal widget: today's solved flag and the streak, without the puzzle and without opening an attempt.
   rpc GetDailyStatus(GetDailyStatusRequest) returns (GetDailyStatusResponse) {
     option (authz.v1.rule) = {
@@ -473,6 +509,120 @@ message PuzzleTheme {
 message ListPuzzleThemesResponse {
   repeated PuzzleTheme themes = 1;
 }
+
+message ListWorksheetPuzzlesRequest {
+  // library (default) | my_games (the puzzles made of the user's own mistakes; adults only) | review_due (the puzzles due
+  // for a review).
+  string source = 1;
+  // Library themes; none = all, several = the count is split among them.
+  repeated string themes = 2;
+  int32 min_rating = 3;
+  int32 max_rating = 4;
+  // Puzzles per version, 1 to 120 (count x versions is at most 120).
+  int32 count = 5;
+  // random (default) | rating_asc | rating_desc | rating_spread (the rating range cut in `count` slices, one puzzle each).
+  string order = 6;
+  // any (default) | unseen (never tried) | mistakes (tried and never solved). For my_games: any | mistakes (not solved yet).
+  string filter = 7;
+  // Leave out the puzzles RecordWorksheet marked as printed.
+  bool skip_printed = 8;
+  // Exactly these puzzles, in this order (a worksheet code): every other field but `source` is ignored.
+  repeated string ids = 9;
+  // Versions A, B, C, D: 1 to 4, each with `count` puzzles that follow the same rating curve and share none.
+  int32 versions = 10;
+  // Every item carries the theme it was picked for (several themes).
+  bool group_by_theme = 11;
+  // A short code made by ShortenWorksheet: the same as asking for its ids.
+  string code = 12;
+}
+
+// WorksheetItem is a puzzle ready to print: the position to solve (the opponent's first move already played) and the
+// solution from there.
+message WorksheetItem {
+  string id = 1;
+  // library | my_games
+  string source = 2;
+  string fen = 3;
+  // UCI moves from fen: the solver's move, the reply, and so on.
+  repeated string solution = 4;
+  // 0 when the puzzle has none (my_games).
+  int32 rating = 5;
+  repeated string themes = 6;
+  // The opponent's move that led to fen (UCI), for a library puzzle.
+  string last_move = 7;
+  // The theme the item was picked for, with group_by_theme.
+  string group = 8;
+  // my_games: where the position comes from.
+  string title = 9;
+  string opening = 10;
+  // The move that was played in the game (UCI) and the verdict of the analysis (mistake | blunder).
+  string played = 11;
+  string cls = 12;
+}
+
+message WorksheetVersion {
+  repeated WorksheetItem items = 1;
+}
+
+message ListWorksheetPuzzlesResponse {
+  repeated WorksheetVersion versions = 1;
+  // How many puzzles fewer than asked were found (count x versions, or the ids asked).
+  int32 short_by = 2;
+}
+
+message RecordWorksheetRequest {
+  repeated string ids = 1;
+}
+
+message RecordWorksheetResponse {
+  int32 recorded = 1;
+}
+
+message ShortenWorksheetRequest {
+  repeated string ids = 1;
+}
+
+message ShortenWorksheetResponse {
+  string code = 1;
+}
+
+message WorksheetIds {
+  repeated string ids = 1;
+}
+
+message SavedWorksheet {
+  string id = 1;
+  string name = 2;
+  // The layout options, JSON, as the web app wrote them.
+  string options = 3;
+  // The puzzle ids of every version.
+  repeated WorksheetIds versions = 4;
+  int64 created_at_ms = 5;
+}
+
+message SaveWorksheetRequest {
+  // Empty = a new worksheet.
+  string id = 1;
+  string name = 2;
+  string options = 3;
+  repeated WorksheetIds versions = 4;
+}
+
+message SaveWorksheetResponse {
+  SavedWorksheet worksheet = 1;
+}
+
+message ListWorksheetsRequest {}
+
+message ListWorksheetsResponse {
+  repeated SavedWorksheet worksheets = 1;
+}
+
+message DeleteWorksheetRequest {
+  string id = 1;
+}
+
+message DeleteWorksheetResponse {}
 
 message GetDailyStatusRequest {}
 
