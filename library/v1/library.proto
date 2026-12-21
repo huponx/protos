@@ -162,6 +162,14 @@ service LibraryService {
       any_of: ["library:book:read"]
     };
   }
+  // ResetBookStats deletes the reading time the caller recorded for one book (by content id). When the caller no longer holds the
+  // book, the reading position goes too (nothing is left to resume). A book still in the library keeps its position.
+  // Permission: library:book:write.
+  rpc ResetBookStats(ResetBookStatsRequest) returns (ResetBookStatsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:book:write"]
+    };
+  }
   // GetMyStorage returns what the caller's uploads take and the limit in effect. Permission: library:book:read.
   rpc GetMyStorage(GetMyStorageRequest) returns (GetMyStorageResponse) {
     option (authz.v1.rule) = {
@@ -551,6 +559,15 @@ message ListBookStatsResponse {
   // Empty on the last page. The order is the time read, then the content id; reading goes on while the caller pages, so a book
   // that was read in the meantime can move.
   string next_page_token = 2;
+}
+
+message ResetBookStatsRequest {
+  // The sha256 of the content (BookStat.content_id).
+  string content_id = 1;
+}
+message ResetBookStatsResponse {
+  // The reading sessions deleted.
+  int32 deleted_sessions = 1;
 }
 
 message CleanSystemFundRequest {}

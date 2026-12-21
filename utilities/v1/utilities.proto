@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package utilities.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/utilities/v1;utilitiesv1";
+
+// UtilitiesService keeps what the small apps (Rubik first) remember for a signed-in user, so it follows the user to
+// another device. It is a generic store: a record is named by app, kind and key and carries a JSON payload the service
+// does not interpret. The user is always the one of the token. The client keeps its own copy (offline first): it
+// pushes what it changed and pulls what changed on the server since the version it last saw.
+service UtilitiesService {
+  // PushRecords saves the records the client changed. A record whose updated_at_ms is older than the stored one is
+  // not applied (last writer wins) and comes back in `rejected`. Permission: utilities:record:write.
+  rpc PushRecords(PushRecordsRequest) returns (PushRecordsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["utilities:record:write"]
+    };
+  }
+  // PullRecords lists the records of an app that changed after `since_version`, oldest change first, in pages.
+  // Deleted records come with deleted = true. Permission: utilities:record:read.
+  rpc PullRecords(PullRecordsRequest) returns (PullRecordsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["utilities:record:read"]
+    };
+  }
+  // GetSummary counts the live records of an app by kind. Permission: utilities:record:read.
+  rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["utilities:record:read"]
+    };
+  }
+  // DeleteAppData erases every record of an app for the user. Permission: utilities:record:write.
+  rpc DeleteAppData(DeleteAppDataRequest) returns (DeleteAppDataResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["utilities:record:write"]
+    };
+  }
+}
+
+// Record is one thing an app remembers.
+message Record {
+  // kind groups records of one sort (for Rubik: lesson, algorithm, favorite, practice, solve). [a-z0-9_-], at most 32.
+  string kind = 1;
+  // key names the record inside its kind (a lesson id, a client generated uuid). At most 128 characters.
+  string key = 2;
+  // payload is a JSON document, at most 16 KiB. Empty for a deleted record.
+  string payload = 3;
+  // deleted marks a record the user removed (a tombstone, so other devices remove it too).
+  bool deleted = 4;
+  // updated_at_ms is when the client changed it (Unix milliseconds); the server keeps the latest.
+  int64 updated_at_ms = 5;
+  // version is set by the server: the order of the changes of the user in the app. Ignored in a push.
+  int64 version = 6;
+}
+
+message PushRecordsRequest {
+  string app = 1;
+  // records is 1 to 200 entries; a key appears once.
+  repeated Record records = 2;
+}
+
+message PushRecordsResponse {
+  // applied is how many records were saved.
+  int32 applied = 1;
+  // rejected lists the records the server has in a newer state (their `kind` and `key`, with the stored copy).
+  repeated Record rejected = 2;
+  // version is the latest version of the user in the app after the push.
+  int64 version = 3;
+}
+
+message PullRecordsRequest {
+  string app = 1;
+  // since_version is the last version the client has (0: from the start).
+  int64 since_version = 2;
+  // limit is the page size, 1 to 500; 0 is 200.
+  int32 limit = 3;
+}
+
+message PullRecordsResponse {
+  repeated Record records = 1;
+  // version is the latest version in this page; use it as since_version of the next call.
+  int64 version = 2;
+  // has_more: ask again with the new version.
+  bool has_more = 3;
+}
+
+message GetSummaryRequest {
+  string app = 1;
+}
+
+message KindCount {
+  string kind = 1;
+  int32 count = 2;
+}
+
+message GetSummaryResponse {
+  repeated KindCount kinds = 1;
+  int64 version = 2;
+}
+
+message DeleteAppDataRequest {
+  string app = 1;
+}
+
+message DeleteAppDataResponse {
+  int64 deleted = 1;
+}
