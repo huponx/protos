@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package utilities.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/utilities/v1;utilitiesv1";
+// Every permission of the utilities service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "utilities:record:read"
+      description: "Read the own records the small apps keep (progress, history), on any device"
+    },
+    {
+      name: "utilities:record:write"
+      description: "Save and delete the own records the small apps keep, and erase them all"
+    }
+  ]
+};
