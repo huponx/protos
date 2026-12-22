@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package agenda.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/agenda/v1;agendav1";
+// Every permission of the agenda service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "agenda:event:read"
+      description: "See the events, birthdays and reminders of the workspaces the user belongs to, and the own agenda settings"
+    },
+    {
+      name: "agenda:event:write"
+      description: "Add, change and delete events and categories of those workspaces, mute them, and change the own agenda settings"
+    }
+  ]
+};
