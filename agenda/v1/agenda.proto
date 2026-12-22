@@ -1,0 +1,692 @@
+syntax = "proto3";
+
+package agenda.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "github.com/huponx/protogen/agenda/v1;agendav1";
+
+// AgendaService keeps the dates a person or a family wants to remember: birthdays, events, appointments, lessons,
+// reminders, with recurrence (also on the Vietnamese lunar calendar) and reminders that arrive as notifications.
+// Events belong to a workspace (the personal one or a family); every request names a workspace_id and the service
+// checks the membership with the workspace service (a stranger gets NOT_FOUND). Dates are "YYYY-MM-DD" and times
+// "HH:MM", local to the time zone of the event; an all day event has no time.
+//
+// Safety contract of the writes: CreateEvent carries the id (a UUID made by the client) and is idempotent on it; every
+// update carries a required expected_version (ABORTED when stale); delete and the mute are idempotent by state.
+service AgendaService {
+  // ListEvents lists the events of a workspace that have an occurrence between from and to (dates, inclusive), with the
+  // exceptions of their recurring series in that window. An event of the caller's reminder list carries muted and
+  // my_reminders. query filters by text in the title, notes or place. Permission: agenda:event:read.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+  // GetEvent returns one event. Permission: agenda:event:read.
+  rpc GetEvent(GetEventRequest) returns (GetEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+  // ListUpcoming expands the next occurrences of the events of a workspace from today, at most limit, with the
+  // moved and cancelled ones applied. Permission: agenda:event:read.
+  rpc ListUpcoming(ListUpcomingRequest) returns (ListUpcomingResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+  // CreateEvent adds an event; a second call with the same id returns the stored event. Permission: agenda:event:write.
+  rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // UpdateEvent changes an event: all of it, or (for a recurring one) the occurrence_date and the ones after it, which
+  // splits the series. Permission: agenda:event:write.
+  rpc UpdateEvent(UpdateEventRequest) returns (UpdateEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // DeleteEvent deletes an event, or a recurring one from occurrence_date on. Permission: agenda:event:write.
+  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // PutException cancels or moves one occurrence of a recurring event, or turns its reminders off. Permission: agenda:event:write.
+  rpc PutException(PutExceptionRequest) returns (PutExceptionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // DeleteException puts an occurrence back as the series says. Permission: agenda:event:write.
+  rpc DeleteException(DeleteExceptionRequest) returns (DeleteExceptionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // SetMute mutes an event for the caller only (no reminder reaches this user; the others are not touched). Permission: agenda:event:write.
+  rpc SetMute(SetMuteRequest) returns (SetMuteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // SetMyReminders replaces the personal extra reminders of the caller on an event (up to 5, the others do not see them). Permission: agenda:event:write.
+  rpc SetMyReminders(SetMyRemindersRequest) returns (SetMyRemindersResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // ListCategories lists the categories of a workspace. Permission: agenda:event:read.
+  rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+  // PutCategory adds a category (empty id) or changes one. Permission: agenda:event:write.
+  rpc PutCategory(PutCategoryRequest) returns (PutCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // DeleteCategory deletes a category; its events keep their color and lose the category. Permission: agenda:event:write.
+  rpc DeleteCategory(DeleteCategoryRequest) returns (DeleteCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // GetSettings returns the own settings (the morning time, the week start, the default reminders of each kind). Permission: agenda:event:read.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+  // PutSettings replaces the own settings. Permission: agenda:event:write.
+  rpc PutSettings(PutSettingsRequest) returns (PutSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+  // ExportIcs returns the events of a workspace as an iCalendar file; the lunar ones are written as the solar dates
+  // they fall on in the next years (RFC 5545 has no Vietnamese lunar rule). Permission: agenda:event:read.
+  rpc ExportIcs(ExportIcsRequest) returns (ExportIcsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+
+  // ListRecords lists the records of a workspace (optionally of one kind) the caller may see: not the private ones of others. The document number is masked. Permission: agenda:event:read.
+  rpc ListRecords(ListRecordsRequest) returns (ListRecordsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+
+  // GetRecord returns one record with its history and files (the document number in full). Permission: agenda:event:read.
+  rpc GetRecord(GetRecordRequest) returns (GetRecordResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+
+  // PutRecord creates (expected_version 0, idempotent on id) or changes a record and rebuilds its linked event, so the dates reach the calendar and the reminders. Permission: agenda:event:write.
+  rpc PutRecord(PutRecordRequest) returns (PutRecordResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // DeleteRecord deletes a record, its linked event, history and files. Permission: agenda:event:write.
+  rpc DeleteRecord(DeleteRecordRequest) returns (DeleteRecordResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // AddLog adds an entry (a repair, a maintenance done, a renewal) to the history of a record. Permission: agenda:event:write.
+  rpc AddLog(AddLogRequest) returns (AddLogResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // DeleteLog removes an entry of the history. Permission: agenda:event:write.
+  rpc DeleteLog(DeleteLogRequest) returns (DeleteLogResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // MarkDone records that a home maintenance was done on on_date (next due date: new_date or on_date plus the interval), or renews an expiry record (new_date is the new expiry date). Permission: agenda:event:write.
+  rpc MarkDone(MarkDoneRequest) returns (MarkDoneResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // CreateUpload checks the limits (images and PDF, 10 MB, 10 files per record), stores an unconfirmed file row and returns a short lived URL the browser uploads the bytes to. Permission: agenda:event:write.
+  rpc CreateUpload(CreateUploadRequest) returns (CreateUploadResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // ConfirmUpload checks the object is in storage and makes the file part of the record. Permission: agenda:event:write.
+  rpc ConfirmUpload(ConfirmUploadRequest) returns (ConfirmUploadResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // DeleteFile removes a file of a record (and its object). Permission: agenda:event:write.
+  rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:write"]
+    };
+  }
+
+  // GetFileUrl returns a short lived URL to download a file. Permission: agenda:event:read.
+  rpc GetFileUrl(GetFileUrlRequest) returns (GetFileUrlResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["agenda:event:read"]
+    };
+  }
+}
+
+// Recurrence is the repetition of an event. An empty freq is a single event.
+message Recurrence {
+  // daily, weekly, monthly or yearly.
+  string freq = 1;
+  // every `interval` units; 0 is 1. At most 999.
+  int32 interval = 2;
+  // weekly: the days, a mask where Sunday is bit 0 and Saturday bit 6; 0 is the weekday of the start.
+  int32 weekdays = 3;
+  // monthly: 0 for the same day of the month, 1 to 4 or -1 for the n-th (or last) weekday of the start.
+  int32 set_pos = 4;
+  // the number of occurrences, the start included; 0 for no limit. At most 5000.
+  int32 count = 5;
+  // the last date an occurrence may have ("YYYY-MM-DD"), empty for none.
+  string until = 6;
+  // the day and month of the start are on the Vietnamese lunar calendar (monthly or yearly only).
+  bool lunar = 7;
+  // lunar, for an event that started in a leap month: normal (default), both or only_leap.
+  string leap_policy = 8;
+  // lunar, day 30 in a month of 29 days: use_29 (default) or skip.
+  string day30_policy = 9;
+}
+
+// Reminder fires before the start of an event.
+message Reminder {
+  string id = 1;
+  // minutes before the start. With at_time it is a whole number of days (a multiple of 1440).
+  int32 before_minutes = 2;
+  // for an all day event: the time of the day it fires at ("09:00"), in the time zone of the event; empty for the morning time of the user.
+  string at_time = 3;
+}
+
+// Event is a date to remember.
+message Event {
+  string id = 1;
+  string workspace_id = 2;
+  string title = 3;
+  string notes = 4;
+  string location = 5;
+  // birthday, event, appointment, study, medical, reminder or task.
+  string kind = 6;
+  bool all_day = 7;
+  string start_date = 8;
+  // empty for an all day event.
+  string start_time = 9;
+  // the last day of a multi day event; empty is the start date.
+  string end_date = 10;
+  string end_time = 11;
+  // an IANA zone such as Asia/Ho_Chi_Minh.
+  string timezone = 12;
+  string category_id = 13;
+  // a color token of the app (sky, emerald, ...), empty for the one of the category.
+  string color = 14;
+  Recurrence recurrence = 15;
+  // false: no reminder at all (the list is kept).
+  bool reminders_enabled = 16;
+  repeated Reminder reminders = 17;
+  // the caller muted the event for themselves.
+  bool muted = 18;
+  // the personal reminders of the caller.
+  repeated Reminder my_reminders = 19;
+  string created_by = 20;
+  google.protobuf.Timestamp created_at = 21;
+  google.protobuf.Timestamp updated_at = 22;
+  int64 version = 23;
+  // the record this event belongs to (maintenance, expiry or warranty); empty for an event of its own.
+  string record_id = 24;
+}
+
+// Exception changes one occurrence of a recurring event.
+message Exception {
+  string event_id = 1;
+  // the date the series gives ("YYYY-MM-DD").
+  string occurrence_date = 2;
+  bool cancelled = 3;
+  // when moved: the new start and end.
+  string start_date = 4;
+  string start_time = 5;
+  string end_date = 6;
+  string end_time = 7;
+  // unset: as the series; false: no reminders for this occurrence.
+  google.protobuf.BoolValue reminders_enabled = 8;
+}
+
+// Occurrence is one expanded date of an event (ListUpcoming).
+message Occurrence {
+  string event_id = 1;
+  string workspace_id = 2;
+  string title = 3;
+  string kind = 4;
+  bool all_day = 5;
+  string date = 6;
+  string time = 7;
+  string end_date = 8;
+  string end_time = 9;
+  string timezone = 10;
+  string category_id = 11;
+  string color = 12;
+  string location = 13;
+  bool lunar = 14;
+  bool muted = 15;
+  bool moved = 16;
+}
+
+message ListEventsRequest {
+  string workspace_id = 1;
+  string from = 2;
+  string to = 3;
+  string query = 4;
+  // only these kinds; empty for all.
+  repeated string kinds = 5;
+}
+
+message ListEventsResponse {
+  repeated Event events = 1;
+  repeated Exception exceptions = 2;
+}
+
+message GetEventRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+
+message ListUpcomingRequest {
+  string workspace_id = 1;
+  // 1 to 200; 0 is 50.
+  int32 limit = 2;
+  // the first date to list; empty is today in the time zone of the user.
+  string from = 3;
+  // the last date; empty is one year after from.
+  string to = 4;
+}
+
+message ListUpcomingResponse {
+  repeated Occurrence occurrences = 1;
+}
+
+message EventInput {
+  string title = 1;
+  string notes = 2;
+  string location = 3;
+  string kind = 4;
+  bool all_day = 5;
+  string start_date = 6;
+  string start_time = 7;
+  string end_date = 8;
+  string end_time = 9;
+  string timezone = 10;
+  string category_id = 11;
+  string color = 12;
+  Recurrence recurrence = 13;
+  bool reminders_enabled = 14;
+  repeated Reminder reminders = 15;
+}
+
+message CreateEventRequest {
+  string workspace_id = 1;
+  // a UUID made by the client: a second call with it returns the stored event.
+  string id = 2;
+  EventInput event = 3;
+}
+
+message UpdateEventRequest {
+  string workspace_id = 1;
+  string id = 2;
+  int64 expected_version = 3;
+  EventInput event = 4;
+  // empty: the whole event. A date ("YYYY-MM-DD"): this occurrence and the following ones; the series before it ends the day before.
+  string from_occurrence = 5;
+}
+
+message DeleteEventRequest {
+  string workspace_id = 1;
+  string id = 2;
+  // empty: the whole event. A date: from this occurrence on.
+  string from_occurrence = 3;
+}
+
+message DeleteEventResponse {}
+
+message PutExceptionRequest {
+  string workspace_id = 1;
+  Exception exception = 2;
+}
+
+message DeleteExceptionRequest {
+  string workspace_id = 1;
+  string event_id = 2;
+  string occurrence_date = 3;
+}
+
+message DeleteExceptionResponse {}
+
+message SetMuteRequest {
+  string workspace_id = 1;
+  string event_id = 2;
+  bool muted = 3;
+}
+
+message SetMuteResponse {}
+
+message SetMyRemindersRequest {
+  string workspace_id = 1;
+  string event_id = 2;
+  repeated Reminder reminders = 3;
+}
+
+message SetMyRemindersResponse {
+  repeated Reminder reminders = 1;
+}
+
+message Category {
+  string id = 1;
+  string workspace_id = 2;
+  string name = 3;
+  string color = 4;
+}
+
+message ListCategoriesRequest {
+  string workspace_id = 1;
+}
+
+message ListCategoriesResponse {
+  repeated Category categories = 1;
+}
+
+message PutCategoryRequest {
+  string workspace_id = 1;
+  Category category = 2;
+}
+
+message DeleteCategoryRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+
+message DeleteCategoryResponse {}
+
+// KindReminders are the reminders a new event of a kind starts with.
+message KindReminders {
+  string kind = 1;
+  repeated Reminder reminders = 2;
+}
+
+// Settings are the own settings of a user, the same in every workspace.
+message Settings {
+  // the time of the day an all day reminder fires at ("09:00").
+  string morning_time = 1;
+  // 0 Sunday to 6 Saturday; 1 (Monday) is the default.
+  int32 week_start = 2;
+  // the zone the user's own times and "today" are read in.
+  string timezone = 3;
+  // show the lunar date on the calendar views.
+  bool show_lunar = 4;
+  repeated KindReminders default_reminders = 5;
+}
+
+message GetSettingsRequest {}
+
+message PutSettingsRequest {
+  Settings settings = 1;
+}
+
+message ExportIcsRequest {
+  string workspace_id = 1;
+}
+
+message ExportIcsResponse {
+  string content = 1;
+}
+
+message GetEventResponse {
+  Event event = 1;
+}
+
+message CreateEventResponse {
+  Event event = 1;
+}
+
+message UpdateEventResponse {
+  Event event = 1;
+}
+
+message PutExceptionResponse {
+  Exception exception = 1;
+}
+
+message PutCategoryResponse {
+  Category category = 1;
+}
+
+message GetSettingsResponse {
+  Settings settings = 1;
+}
+
+message PutSettingsResponse {
+  Settings settings = 1;
+}
+
+// Record is a thing with a date to watch. kind is home (a maintenance that repeats), expiry (a document or product that
+// expires) or product (a purchase with a warranty). Only the fields of its kind are used; the dates are "YYYY-MM-DD".
+// Every record has a linked event (event_id) that the service keeps in step, so the calendar and the reminders show it.
+message Record {
+  string id = 1;
+  string workspace_id = 2;
+  string kind = 3;
+  string title = 4;
+  string category = 5;
+  string notes = 6;
+  // seen by its owner only.
+  bool private = 7;
+  string owner_user_id = 8;
+  // home: every interval_value interval_unit (day, week, month or year), last done and next due.
+  int32 interval_value = 9;
+  string interval_unit = 10;
+  string last_done_on = 11;
+  string next_due_on = 12;
+  // expiry.
+  string expires_on = 13;
+  string holder = 14;
+  // masked ("****1234") in a list, whole in GetRecord.
+  string number = 15;
+  // product: bought on, price in the smallest unit of the currency (ISO 4217, e.g. VND, USD), store, warranty in months
+  // from purchased_on (the end date is derived).
+  string purchased_on = 16;
+  int64 price_minor = 17;
+  string currency = 18;
+  string store = 19;
+  int32 warranty_months = 20;
+  string warranty_ends_on = 21;
+  // the reminders of the linked event; a new record with none gets the defaults of its kind.
+  bool reminders_enabled = 22;
+  repeated Reminder reminders = 23;
+  string event_id = 24;
+  int64 version = 25;
+  string created_by = 26;
+  google.protobuf.Timestamp created_at = 27;
+  google.protobuf.Timestamp updated_at = 28;
+  int32 file_count = 29;
+}
+
+// RecordLog is one entry of the history of a record: done (a maintenance), repair or renewal.
+message RecordLog {
+  string id = 1;
+  string record_id = 2;
+  string on_date = 3;
+  string kind = 4;
+  int64 cost_minor = 5;
+  string note = 6;
+  string created_by = 7;
+  google.protobuf.Timestamp created_at = 8;
+  // the expense of this entry in the money app (finance), empty when none; same workspace.
+  string finance_transaction_id = 9;
+  // true while that expense is voided (deleted) in the money app.
+  bool finance_voided = 10;
+}
+
+// RecordFile is a receipt, a photo or another file kept with a record.
+message RecordFile {
+  string id = 1;
+  string record_id = 2;
+  string name = 3;
+  string content_type = 4;
+  int64 size_bytes = 5;
+  // receipt, photo or other.
+  string role = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListRecordsRequest {
+  string workspace_id = 1;
+  // home, expiry or product; empty for all.
+  string kind = 2;
+}
+
+message ListRecordsResponse {
+  repeated Record records = 1;
+}
+
+message GetRecordRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+}
+
+message GetRecordResponse {
+  Record record = 1;
+  repeated RecordLog logs = 2;
+  repeated RecordFile files = 3;
+}
+
+message PutRecordRequest {
+  string workspace_id = 1;
+  // a UUID made by the client.
+  string record_id = 2;
+  // 0 creates (a second call with the same id returns the stored record); otherwise the version the client saw.
+  int64 expected_version = 3;
+  Record record = 4;
+}
+
+message PutRecordResponse {
+  Record record = 1;
+}
+
+message DeleteRecordRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+}
+
+message DeleteRecordResponse {}
+
+message AddLogRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  RecordLog log = 3;
+}
+
+message AddLogResponse {
+  RecordLog log = 1;
+}
+
+message DeleteLogRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  string id = 3;
+}
+
+message DeleteLogResponse {}
+
+message MarkDoneRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  // the day the maintenance was done; empty is today.
+  string on_date = 3;
+  // home: the next due date (empty: on_date plus the interval). expiry: the new expiry date (required).
+  string new_date = 4;
+  int64 cost_minor = 5;
+  string note = 6;
+  // the expense written in the money app for the cost, empty when none.
+  string finance_transaction_id = 7;
+  // the id the new entry gets (a uuid chosen by the caller, so the expense in the money app can name it as its source); empty: agenda picks one.
+  string log_id = 8;
+}
+
+message MarkDoneResponse {
+  Record record = 1;
+  RecordLog log = 2;
+}
+
+message CreateUploadRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  string name = 3;
+  // image/jpeg, image/png, image/webp, image/heic or application/pdf.
+  string content_type = 4;
+  int64 size_bytes = 5;
+  string role = 6;
+}
+
+message CreateUploadResponse {
+  RecordFile file = 1;
+  // PUT the bytes here with the headers below.
+  string upload_url = 2;
+  map<string, string> upload_headers = 3;
+  int64 expires_in_seconds = 4;
+}
+
+message ConfirmUploadRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  string file_id = 3;
+}
+
+message ConfirmUploadResponse {
+  RecordFile file = 1;
+}
+
+message DeleteFileRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  string file_id = 3;
+}
+
+message DeleteFileResponse {}
+
+message GetFileUrlRequest {
+  string workspace_id = 1;
+  string record_id = 2;
+  string file_id = 3;
+}
+
+message GetFileUrlResponse {
+  string url = 1;
+  int64 expires_in_seconds = 2;
+}
