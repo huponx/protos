@@ -6,13 +6,14 @@ import "authz/v1/options.proto";
 
 option go_package = "github.com/huponx/protogen/transcoder/v1;transcoderv1";
 
-// TranscoderService turns a video somebody uploads into a small clip and a poster picture. It is for other services
+// TranscoderService turns a video somebody uploads into a small clip and a poster picture, or a recording into a small
+// AAC file (m4a). It is for other services
 // only, with a service token; a caller sees its own jobs and no other. It knows nothing of who may upload what, and it
 // holds no key of any bucket: the caller gives signed PUT links for the results.
 //
 // A job: CreateJob answers a signed upload link for the browser of the user; the raw file is kept on the disk of the
-// node. PreparePreview (optional) makes a small copy a browser can play. StartJob says which part to cut and where to
-// write the results. GetJob tells how far it is. The raw file is removed when the job ends.
+// node. PreparePreview (optional) makes a small copy a browser can play. StartJob says which part to cut (or, with
+// audio_put_url, that the file is audio) and where to write the results. GetJob tells how far it is. The raw file is removed when the job ends.
 service TranscoderService {
   // CreateJob is idempotent on the id the caller made; calling it again gives a fresh upload link.
   rpc CreateJob(CreateJobRequest) returns (CreateJobResponse) {
@@ -52,6 +53,10 @@ message ClipResult {
   int64 video_bytes = 40;
   int64 poster_bytes = 50;
   bool has_audio = 60;
+  // The size of the audio file of an audio job; the other sizes are then 0.
+  int64 audio_bytes = 70;
+  // The waveform of the audio file: the loudness of 48 equal parts, one byte each (255 is the loudest).
+  bytes peaks = 80;
 }
 
 message Location {
@@ -65,7 +70,7 @@ message Job {
   string status = 20;
   // "", "queued", "running", "ready" or "failed".
   string preview_status = 30;
-  // A stable code when failed: "not_a_video", "too_long", "too_large", "bad_start", "store_failed", "expired",
+  // A stable code when failed: "not_a_video", "not_audio", "too_long", "too_large", "bad_start", "store_failed", "expired",
   // "failed".
   string error = 40;
   int64 size_bytes = 50;
@@ -111,6 +116,10 @@ message StartJobRequest {
   string poster_put_url = 60;
   // The clip is made to fit in this many bytes.
   int64 max_video_bytes = 70;
+  // A signed PUT link, written with Content-Type audio/mp4. Makes it an audio job: the whole file is converted,
+  // duration_ms is the longest it may be (a longer one fails with "too_long") and the fields of video stay empty.
+  string audio_put_url = 80;
+  int64 max_audio_bytes = 90;
 }
 message StartJobResponse {
   Job job = 10;

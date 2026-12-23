@@ -129,14 +129,14 @@ service TimelineService {
       any_of: ["timeline:entry:write"]
     };
   }
-  // GetUploadSettings tells the limits of video uploads. Permission: timeline:entry:read.
+  // GetUploadSettings tells the limits of video and audio uploads. Permission: timeline:entry:read.
   rpc GetUploadSettings(GetUploadSettingsRequest) returns (GetUploadSettingsResponse) {
     option (authz.v1.rule) = {
       any_of: ["timeline:entry:read"]
     };
   }
-  // CreateVideoUpload reserves a video file of an event and answers where the browser uploads the raw video;
-  // idempotent on the id. Permission: timeline:entry:write.
+  // CreateVideoUpload reserves a video (or, with kind "audio", an audio) file of an event and answers where the browser
+  // uploads the original; idempotent on the id. The other calls of video uploads serve audio too. Permission: timeline:entry:write.
   rpc CreateVideoUpload(CreateVideoUploadRequest) returns (CreateVideoUploadResponse) {
     option (authz.v1.rule) = {
       any_of: ["timeline:entry:write"]
@@ -148,7 +148,7 @@ service TimelineService {
       any_of: ["timeline:entry:write"]
     };
   }
-  // CompleteVideoUpload says which part of the uploaded video to keep. The clip becomes a file of the event once it is
+  // CompleteVideoUpload says which part of the uploaded video to keep (audio is kept whole: no start, no duration). The clip becomes a file of the event once it is
   // made. Permission: timeline:entry:write.
   rpc CompleteVideoUpload(CompleteVideoUploadRequest) returns (CompleteVideoUploadResponse) {
     option (authz.v1.rule) = {
@@ -249,6 +249,8 @@ message EventFile {
   bool has_location = 60;
   double latitude = 70;
   double longitude = 80;
+  // The waveform of a recording: the loudness of its equal parts, one byte each (255 is the loudest).
+  bytes peaks = 90;
 }
 
 message Event {
@@ -584,6 +586,7 @@ message PublicFile {
   string content_type = 30;
   int64 size_bytes = 40;
   bool has_thumbnail = 50;
+  bytes peaks = 60;
 }
 message PublicEvent {
   string id = 10;
@@ -617,18 +620,23 @@ message VideoUpload {
   // "uploading", "preview" (a preview is being made), "choosing" (the preview is ready, or the upload waits for the
   // part to keep), "processing" or "failed".
   string status = 30;
-  // With "failed": "not_a_video", "too_long", "too_large", "bad_start", "expired" or "failed".
+  // With "failed": "not_a_video", "not_audio", "too_long", "too_large", "bad_start", "expired" or "failed".
   string error = 40;
   // A signed link of the preview, with "choosing" when one was asked for.
   string preview_url = 50;
   int64 source_duration_ms = 60;
+  // "video" or "audio".
+  string kind = 70;
 }
 
 message GetUploadSettingsRequest {}
 message GetUploadSettingsResponse {
   bool video_enabled = 10;
   int64 max_video_duration_ms = 20;
+  // The largest original, of a video or of audio.
   int64 max_video_upload_bytes = 30;
+  bool audio_enabled = 40;
+  int64 max_audio_duration_ms = 50;
 }
 
 message CreateVideoUploadRequest {
@@ -638,6 +646,8 @@ message CreateVideoUploadRequest {
   int64 size_bytes = 40;
   // "keep" keeps where the video was taken, when its metadata says so.
   string location = 50;
+  // "audio" for a recording; "" or "video" for a video.
+  string kind = 60;
 }
 message CreateVideoUploadResponse {
   VideoUpload upload = 10;
