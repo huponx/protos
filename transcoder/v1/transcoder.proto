@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package transcoder.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/transcoder/v1;transcoderv1";
+
+// TranscoderService turns a video somebody uploads into a small clip and a poster picture. It is for other services
+// only, with a service token; a caller sees its own jobs and no other. It knows nothing of who may upload what, and it
+// holds no key of any bucket: the caller gives signed PUT links for the results.
+//
+// A job: CreateJob answers a signed upload link for the browser of the user; the raw file is kept on the disk of the
+// node. PreparePreview (optional) makes a small copy a browser can play. StartJob says which part to cut and where to
+// write the results. GetJob tells how far it is. The raw file is removed when the job ends.
+service TranscoderService {
+  // CreateJob is idempotent on the id the caller made; calling it again gives a fresh upload link.
+  rpc CreateJob(CreateJobRequest) returns (CreateJobResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["transcoder:job:write"]
+    };
+  }
+  // PreparePreview makes a preview of an uploaded file; idempotent.
+  rpc PreparePreview(PreparePreviewRequest) returns (PreparePreviewResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["transcoder:job:write"]
+    };
+  }
+  // StartJob queues the clip of an uploaded file; idempotent while the job runs or is done.
+  rpc StartJob(StartJobRequest) returns (StartJobResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["transcoder:job:write"]
+    };
+  }
+  rpc GetJob(GetJobRequest) returns (GetJobResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["transcoder:job:write"]
+    };
+  }
+  // CancelJob stops a job and removes its files; idempotent, a job that is not there is fine.
+  rpc CancelJob(CancelJobRequest) returns (CancelJobResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["transcoder:job:write"]
+    };
+  }
+}
+
+message ClipResult {
+  int64 duration_ms = 10;
+  int32 width = 20;
+  int32 height = 30;
+  int64 video_bytes = 40;
+  int64 poster_bytes = 50;
+  bool has_audio = 60;
+}
+
+message Location {
+  double latitude = 10;
+  double longitude = 20;
+}
+
+message Job {
+  string id = 10;
+  // "awaiting_upload", "uploaded", "queued", "running", "done", "failed" or "cancelled".
+  string status = 20;
+  // "", "queued", "running", "ready" or "failed".
+  string preview_status = 30;
+  // A stable code when failed: "not_a_video", "too_long", "too_large", "bad_start", "store_failed", "expired",
+  // "failed".
+  string error = 40;
+  int64 size_bytes = 50;
+  int64 received_bytes = 60;
+  // Known once the file was looked at (preview or clip).
+  int64 source_duration_ms = 70;
+  // A signed link to the preview, only with preview_status "ready".
+  string preview_url = 80;
+  // Only with status "done".
+  ClipResult result = 90;
+  // Where the video was taken, when its metadata says so (the results have no metadata).
+  Location location = 100;
+}
+
+message CreateJobRequest {
+  string id = 10;
+  // The size of the file that will be uploaded.
+  int64 size_bytes = 20;
+}
+message CreateJobResponse {
+  Job job = 10;
+  // HEAD tells how many bytes are there (Upload-Offset), PATCH with Upload-Offset appends a part.
+  string upload_url = 20;
+  // The largest part a PATCH may carry.
+  int64 max_chunk_bytes = 30;
+}
+
+message PreparePreviewRequest {
+  string id = 10;
+}
+message PreparePreviewResponse {
+  Job job = 10;
+}
+
+message StartJobRequest {
+  string id = 10;
+  int64 start_ms = 20;
+  int64 duration_ms = 30;
+  // The short side of the clip, 480, 720 or 1080; a smaller video is not enlarged.
+  int32 resolution = 40;
+  // Signed PUT links, written with Content-Type video/mp4 and image/jpeg.
+  string video_put_url = 50;
+  string poster_put_url = 60;
+  // The clip is made to fit in this many bytes.
+  int64 max_video_bytes = 70;
+}
+message StartJobResponse {
+  Job job = 10;
+}
+
+message GetJobRequest {
+  string id = 10;
+}
+message GetJobResponse {
+  Job job = 10;
+}
+
+message CancelJobRequest {
+  string id = 10;
+}
+message CancelJobResponse {}
