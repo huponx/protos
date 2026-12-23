@@ -430,6 +430,8 @@ message UploadFileRequest {
   // Read by the client before it made a large picture smaller; used with "keep" when the data says nothing.
   double latitude = 50;
   double longitude = 60;
+  // "reduce" keeps a smaller copy of a camera photo (JPEG) instead of the original; anything else keeps the picture.
+  string resize = 70;
 }
 message UploadFileResponse {
   EventFile file = 10;
