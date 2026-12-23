@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package transcoder.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/transcoder/v1;transcoderv1";
+// Every permission of the transcoder service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "transcoder:job:write"
+      description: "Send media to the transcoder and follow the own jobs (service role transcoder_client, internal)"
+    }
+  ]
+};

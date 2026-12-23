@@ -1,0 +1,671 @@
+syntax = "proto3";
+
+package timeline.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/timeline/v1;timelinev1";
+
+// TimelineService keeps the milestones of a life: a person owns timelines, a timeline holds events with notes,
+// photos and documents. A whole timeline, or one event of it, can be shared with a family workspace, with a person
+// (invited by e-mail) or with a public link. Nothing here names a workspace: a timeline belongs to its owner.
+//
+// Who may do what: the owner of a timeline does everything; an editor adds events, changes the events they see and
+// deletes the ones they made; a viewer reads. A caller who may not see a thing gets NOT_FOUND, as if it did not
+// exist. Public links are anonymous: GetPublicResource and DownloadPublicFile take the service token of the gateway.
+service TimelineService {
+  // ListTimelines lists the own timelines (a default one is made for a user who has none) and those shared with
+  // the caller. Permission: timeline:entry:read.
+  rpc ListTimelines(ListTimelinesRequest) returns (ListTimelinesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // GetTimeline returns one timeline the caller may view. Permission: timeline:entry:read.
+  rpc GetTimeline(GetTimelineRequest) returns (GetTimelineResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // CreateTimeline adds a timeline; idempotent on the id the client made. Permission: timeline:entry:write.
+  rpc CreateTimeline(CreateTimelineRequest) returns (CreateTimelineResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // UpdateTimeline renames a timeline (owner). Permission: timeline:entry:write.
+  rpc UpdateTimeline(UpdateTimelineRequest) returns (UpdateTimelineResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // DeleteTimeline deletes a timeline with its events and files (owner). Permission: timeline:entry:write.
+  rpc DeleteTimeline(DeleteTimelineRequest) returns (DeleteTimelineResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // ListEvents lists the events of a timeline, newest first, for a caller who may view the timeline (a person who
+  // was only given single events uses ListSharedWithMe and GetEvent). Permission: timeline:entry:read.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // ListTimelineYears counts the events of a timeline by year and month, the newest first, for a caller who may view
+  // the timeline. Only events the caller may view are counted. Permission: timeline:entry:read.
+  rpc ListTimelineYears(ListTimelineYearsRequest) returns (ListTimelineYearsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // GetEvent returns one event the caller may view. Permission: timeline:entry:read.
+  rpc GetEvent(GetEventRequest) returns (GetEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // CreateEvent adds an event; idempotent on the id. Permission: timeline:entry:write.
+  rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // UpdateEvent changes an event; a stale expected_version is ABORTED. Permission: timeline:entry:write.
+  rpc UpdateEvent(UpdateEventRequest) returns (UpdateEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // DeleteEvent deletes an event and its files. Permission: timeline:entry:write.
+  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // ListCategories lists the system categories and those of the caller. Permission: timeline:entry:read.
+  rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // CreateCategory adds a category of the caller. Permission: timeline:entry:write.
+  rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // DeleteCategory removes a category of the caller; its events move to "other". Permission: timeline:entry:write.
+  rpc DeleteCategory(DeleteCategoryRequest) returns (DeleteCategoryResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // UploadFile adds a file to an event: the first message names the event and the file, every message has the next
+  // part of the bytes. The server checks the content and removes the metadata of pictures. Permission: timeline:entry:write.
+  rpc UploadFile(stream UploadFileRequest) returns (UploadFileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // ListEventFiles lists the files of an event. Permission: timeline:entry:read.
+  rpc ListEventFiles(ListEventFilesRequest) returns (ListEventFilesResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // DownloadFile streams a file (or its thumbnail) of an event the caller may view. Permission: timeline:entry:read.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc DownloadFile(DownloadFileRequest) returns (stream FileChunk) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // DeleteEventFile removes a file of an event. Permission: timeline:entry:write.
+  rpc DeleteEventFile(DeleteEventFileRequest) returns (DeleteEventFileResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // GetUploadSettings tells the limits of video uploads. Permission: timeline:entry:read.
+  rpc GetUploadSettings(GetUploadSettingsRequest) returns (GetUploadSettingsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // CreateVideoUpload reserves a video file of an event and answers where the browser uploads the raw video;
+  // idempotent on the id. Permission: timeline:entry:write.
+  rpc CreateVideoUpload(CreateVideoUploadRequest) returns (CreateVideoUploadResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // RequestVideoPreview asks for a copy the browser can play, to choose the part to keep. Permission: timeline:entry:write.
+  rpc RequestVideoPreview(RequestVideoPreviewRequest) returns (RequestVideoPreviewResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // CompleteVideoUpload says which part of the uploaded video to keep. The clip becomes a file of the event once it is
+  // made. Permission: timeline:entry:write.
+  rpc CompleteVideoUpload(CompleteVideoUploadRequest) returns (CompleteVideoUploadResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // DeleteVideoUpload gives up a video that is not a file yet; idempotent. Permission: timeline:entry:write.
+  rpc DeleteVideoUpload(DeleteVideoUploadRequest) returns (DeleteVideoUploadResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // ListSharing returns who a timeline or an event is shared with. Permission: timeline:entry:read.
+  rpc ListSharing(ListSharingRequest) returns (ListSharingResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // AddGrant shares a timeline or an event with a family or a person; idempotent. Permission: timeline:entry:write.
+  rpc AddGrant(AddGrantRequest) returns (AddGrantResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // UpdateGrantRole changes the role of a grant of a timeline. Permission: timeline:entry:write.
+  rpc UpdateGrantRole(UpdateGrantRoleRequest) returns (UpdateGrantRoleResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // RevokeGrant takes a grant back; idempotent. Permission: timeline:entry:write.
+  rpc RevokeGrant(RevokeGrantRequest) returns (RevokeGrantResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // SetEventMode sets inherit, private or extra; leaving extra revokes the grants and links of the event.
+  // Permission: timeline:entry:write.
+  rpc SetEventMode(SetEventModeRequest) returns (SetEventModeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // CreatePublicLink makes a link (owner; an event must be in mode extra). The token is returned once.
+  // Permission: timeline:entry:write.
+  rpc CreatePublicLink(CreatePublicLinkRequest) returns (CreatePublicLinkResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // RevokePublicLink stops a link; idempotent. Permission: timeline:entry:write.
+  rpc RevokePublicLink(RevokePublicLinkRequest) returns (RevokePublicLinkResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
+  // ListSharedWithMe lists the timelines and the single events shared with the caller. Permission: timeline:entry:read.
+  rpc ListSharedWithMe(ListSharedWithMeRequest) returns (ListSharedWithMeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // GetPublicResource reads what a public link shows. It is called by the gateway for the anonymous request, so it
+  // takes a service token and refuses user tokens. NOT_FOUND when the link is unknown, revoked or expired.
+  rpc GetPublicResource(GetPublicResourceRequest) returns (GetPublicResourceResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // DownloadPublicFile streams a file through a public link with include_files; same caller as GetPublicResource.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc DownloadPublicFile(DownloadPublicFileRequest) returns (stream FileChunk) {
+    option (authz.v1.rule) = {public: true};
+  }
+}
+
+message Timeline {
+  string id = 10;
+  string name = 20;
+  string description = 30;
+  bool is_default = 40;
+  // "owner", "editor" or "viewer": the role of the caller.
+  string role = 50;
+  // The name of the owner, for a timeline shared with the caller.
+  string owner_name = 60;
+  // How a shared timeline reached the caller: "family" and/or "direct".
+  repeated string sources = 70;
+  google.protobuf.Timestamp created_at = 80;
+}
+
+message EventFile {
+  string id = 10;
+  string name = 20;
+  string content_type = 30;
+  int64 size_bytes = 40;
+  // True when a thumbnail exists (?variant=thumb).
+  bool has_thumbnail = 50;
+  // Where a picture was taken, when the uploader kept it. Never told through a public link.
+  bool has_location = 60;
+  double latitude = 70;
+  double longitude = 80;
+}
+
+message Event {
+  string id = 10;
+  string timeline_id = 20;
+  string title = 30;
+  string notes = 40;
+  // YYYY-MM-DD; for the precision month the day is 01, for year the month and day are 01.
+  string date = 50;
+  // "day", "month" or "year".
+  string date_precision = 60;
+  string category_id = 70;
+  // The key of a system category (home, device, family, child, other), empty for one of a user.
+  string category_key = 80;
+  string category_name = 90;
+  // "inherit", "private" or "extra"; only filled for a caller who has a role on the timeline.
+  string mode = 100;
+  bool share_locked = 110;
+  string created_by = 120;
+  string created_by_name = 130;
+  repeated EventFile files = 140;
+  int64 version = 150;
+  bool can_edit = 160;
+  bool can_delete = 170;
+  bool can_share = 180;
+}
+
+message Category {
+  string id = 10;
+  // Set for a system category; the client names it in its language.
+  string key = 20;
+  string name = 30;
+  bool is_system = 40;
+}
+
+message EventInput {
+  string title = 10;
+  string notes = 20;
+  string date = 30;
+  string date_precision = 40;
+  string category_id = 50;
+}
+
+message ListTimelinesRequest {}
+message ListTimelinesResponse {
+  repeated Timeline owned = 10;
+  repeated Timeline shared = 20;
+}
+
+message GetTimelineRequest {
+  string timeline_id = 10;
+}
+message GetTimelineResponse {
+  Timeline timeline = 10;
+}
+
+message CreateTimelineRequest {
+  string id = 10;
+  string name = 20;
+  string description = 30;
+}
+message CreateTimelineResponse {
+  Timeline timeline = 10;
+}
+
+message UpdateTimelineRequest {
+  string timeline_id = 10;
+  string name = 20;
+  string description = 30;
+}
+message UpdateTimelineResponse {
+  Timeline timeline = 10;
+}
+
+message DeleteTimelineRequest {
+  string timeline_id = 10;
+}
+message DeleteTimelineResponse {}
+
+message ListEventsRequest {
+  string timeline_id = 10;
+  string category_id = 20;
+  string created_by = 30;
+  // Text in the title or the notes.
+  string query = 40;
+  // Opaque; empty for the first page.
+  string cursor = 50;
+  int32 limit = 60;
+  // Only the events of this year; 0: every year.
+  int32 year = 70;
+}
+message Author {
+  string user_id = 10;
+  string name = 20;
+}
+message ListEventsResponse {
+  repeated Event events = 10;
+  string next_cursor = 20;
+  // The people who made the events of the timeline (first page only), for the filter.
+  repeated Author authors = 30;
+}
+
+message ListTimelineYearsRequest {
+  string timeline_id = 10;
+  // The same filters as ListEvents, so the counts match the list.
+  string category_id = 20;
+  string created_by = 30;
+  string query = 40;
+}
+message TimelineMonthSummary {
+  // 1 to 12; 0 for events that only say their year.
+  int32 month = 10;
+  int32 event_count = 20;
+}
+message TimelineYearSummary {
+  int32 year = 10;
+  int32 event_count = 20;
+  repeated TimelineMonthSummary months = 30;
+}
+message ListTimelineYearsResponse {
+  repeated TimelineYearSummary years = 10;
+}
+
+message GetEventRequest {
+  string event_id = 10;
+}
+message GetEventResponse {
+  Event event = 10;
+}
+
+message CreateEventRequest {
+  string timeline_id = 10;
+  string id = 20;
+  EventInput event = 30;
+}
+message CreateEventResponse {
+  Event event = 10;
+}
+
+message UpdateEventRequest {
+  string event_id = 10;
+  EventInput event = 20;
+  int64 expected_version = 30;
+}
+message UpdateEventResponse {
+  Event event = 10;
+}
+
+message DeleteEventRequest {
+  string event_id = 10;
+}
+message DeleteEventResponse {}
+
+message ListCategoriesRequest {}
+message ListCategoriesResponse {
+  repeated Category categories = 10;
+}
+
+message CreateCategoryRequest {
+  string name = 10;
+}
+message CreateCategoryResponse {
+  Category category = 10;
+}
+
+message DeleteCategoryRequest {
+  string category_id = 10;
+}
+message DeleteCategoryResponse {}
+
+message UploadFileRequest {
+  string event_id = 10;
+  string name = 20;
+  bytes data = 30;
+  // "keep" keeps where a picture was taken; anything else does not. The stored file has no metadata either way.
+  string location = 40;
+  // Read by the client before it made a large picture smaller; used with "keep" when the data says nothing.
+  double latitude = 50;
+  double longitude = 60;
+}
+message UploadFileResponse {
+  EventFile file = 10;
+}
+
+message ListEventFilesRequest {
+  string event_id = 10;
+}
+message ListEventFilesResponse {
+  repeated EventFile files = 10;
+  // Videos that are not files yet; only for a caller who may change the files of the event.
+  repeated VideoUpload uploads = 20;
+}
+
+message DownloadFileRequest {
+  string event_id = 10;
+  string file_id = 20;
+  // "thumb" for the thumbnail.
+  string variant = 30;
+}
+// The first chunk has filename, size and content_type; every chunk has data.
+message FileChunk {
+  string filename = 10;
+  int64 size = 20;
+  string content_type = 30;
+  bytes data = 40;
+}
+
+message DeleteEventFileRequest {
+  string event_id = 10;
+  string file_id = 20;
+}
+message DeleteEventFileResponse {}
+
+message Grant {
+  string id = 10;
+  // "family" or "person".
+  string principal_type = 20;
+  string role = 30;
+  // The address the person was invited with; empty for a family, and redacted for a caller who is not the owner.
+  string email = 40;
+  string name = 50;
+  string workspace_id = 60;
+  // True once the person has opened it. Whether an address has an account is never told.
+  bool opened = 70;
+  // A family grant whose maker is no longer in that family gives nothing until they return.
+  bool suspended = 80;
+  google.protobuf.Timestamp created_at = 90;
+}
+
+message PublicLink {
+  string id = 10;
+  bool include_files = 20;
+  google.protobuf.Timestamp expires_at = 30;
+  google.protobuf.Timestamp created_at = 40;
+}
+
+message ListSharingRequest {
+  string timeline_id = 10;
+  string event_id = 20;
+}
+message ListSharingResponse {
+  repeated Grant grants = 10;
+  repeated PublicLink links = 20;
+  // Event only: the mode, the lock, and the grants of the timeline the event inherits.
+  string mode = 30;
+  bool share_locked = 40;
+  repeated Grant inherited = 50;
+  bool can_share = 60;
+  bool can_manage_links = 70;
+}
+
+message AddGrantRequest {
+  // Exactly one of timeline_id and event_id.
+  string timeline_id = 10;
+  string event_id = 20;
+  // "family", "email" or "member" (a member of a family of the caller).
+  string principal_type = 30;
+  string workspace_id = 40;
+  string email = 50;
+  string user_id = 60;
+  // "viewer" or "editor"; an event only takes "viewer".
+  string role = 70;
+}
+message AddGrantResponse {
+  Grant grant = 10;
+}
+
+message UpdateGrantRoleRequest {
+  string grant_id = 10;
+  string role = 20;
+}
+message UpdateGrantRoleResponse {
+  Grant grant = 10;
+}
+
+message RevokeGrantRequest {
+  string grant_id = 10;
+}
+message RemainingEventGrant {
+  string grant_id = 10;
+  string event_id = 20;
+  string event_title = 30;
+}
+message RevokeGrantResponse {
+  // Grants on single events of the timeline the same person still has.
+  repeated RemainingEventGrant remaining = 10;
+}
+
+message SetEventModeRequest {
+  string event_id = 10;
+  string mode = 20;
+}
+message SetEventModeResponse {
+  Event event = 10;
+}
+
+message CreatePublicLinkRequest {
+  string timeline_id = 10;
+  string event_id = 20;
+  bool include_files = 30;
+  // Unix seconds; 0: no expiry.
+  int64 expires_at = 40;
+}
+message CreatePublicLinkResponse {
+  PublicLink link = 10;
+  // Shown once; only its hash is stored.
+  string token = 20;
+}
+
+message RevokePublicLinkRequest {
+  string link_id = 10;
+}
+message RevokePublicLinkResponse {}
+
+message ListSharedWithMeRequest {}
+message SharedEvent {
+  Event event = 10;
+  string owner_name = 20;
+  repeated string sources = 30;
+}
+message ListSharedWithMeResponse {
+  repeated Timeline timelines = 10;
+  repeated SharedEvent events = 20;
+}
+
+message GetPublicResourceRequest {
+  string token = 10;
+  string cursor = 20;
+}
+message PublicFile {
+  string id = 10;
+  string name = 20;
+  string content_type = 30;
+  int64 size_bytes = 40;
+  bool has_thumbnail = 50;
+}
+message PublicEvent {
+  string id = 10;
+  string title = 20;
+  string notes = 30;
+  string date = 40;
+  string date_precision = 50;
+  string category_key = 60;
+  string category_name = 70;
+  repeated PublicFile files = 80;
+}
+message GetPublicResourceResponse {
+  // "timeline" or "event".
+  string kind = 10;
+  // Only for a timeline link.
+  string timeline_name = 20;
+  repeated PublicEvent events = 30;
+  string next_cursor = 40;
+}
+
+message DownloadPublicFileRequest {
+  string token = 10;
+  string event_id = 20;
+  string file_id = 30;
+  string variant = 40;
+}
+
+message VideoUpload {
+  string id = 10;
+  string name = 20;
+  // "uploading", "preview" (a preview is being made), "choosing" (the preview is ready, or the upload waits for the
+  // part to keep), "processing" or "failed".
+  string status = 30;
+  // With "failed": "not_a_video", "too_long", "too_large", "bad_start", "expired" or "failed".
+  string error = 40;
+  // A signed link of the preview, with "choosing" when one was asked for.
+  string preview_url = 50;
+  int64 source_duration_ms = 60;
+}
+
+message GetUploadSettingsRequest {}
+message GetUploadSettingsResponse {
+  bool video_enabled = 10;
+  int64 max_video_duration_ms = 20;
+  int64 max_video_upload_bytes = 30;
+}
+
+message CreateVideoUploadRequest {
+  string event_id = 10;
+  string id = 20;
+  string name = 30;
+  int64 size_bytes = 40;
+  // "keep" keeps where the video was taken, when its metadata says so.
+  string location = 50;
+}
+message CreateVideoUploadResponse {
+  VideoUpload upload = 10;
+  // HEAD tells how many bytes are there (Upload-Offset), PATCH with Upload-Offset appends a part.
+  string upload_url = 20;
+  int64 max_chunk_bytes = 30;
+}
+
+message RequestVideoPreviewRequest {
+  string event_id = 10;
+  string upload_id = 20;
+}
+message RequestVideoPreviewResponse {
+  VideoUpload upload = 10;
+}
+
+message CompleteVideoUploadRequest {
+  string event_id = 10;
+  string upload_id = 20;
+  int64 start_ms = 30;
+  int64 duration_ms = 40;
+}
+message CompleteVideoUploadResponse {
+  VideoUpload upload = 10;
+}
+
+message DeleteVideoUploadRequest {
+  string event_id = 10;
+  string upload_id = 20;
+}
+message DeleteVideoUploadResponse {}

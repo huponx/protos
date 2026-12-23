@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package timeline.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/timeline/v1;timelinev1";
+// Every permission of the timeline service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "timeline:entry:read"
+      description: "See the own timelines and the timelines and events other people shared with the user"
+    },
+    {
+      name: "timeline:entry:write"
+      description: "Add, change and delete timelines, events, files and categories, and share them"
+    }
+  ]
+};
