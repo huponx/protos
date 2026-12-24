@@ -123,6 +123,21 @@ service TimelineService {
       any_of: ["timeline:entry:read"]
     };
   }
+  // GetPlaylist tells the segments of a streamable file, for a player that fetches them one at a time.
+  // Permission: timeline:entry:read, and as DownloadFile.
+  rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
+  // DownloadSegment streams one segment of a streamable file. Permission: timeline:entry:read, and as DownloadFile.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc DownloadSegment(DownloadSegmentRequest) returns (stream FileChunk) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:read"]
+    };
+  }
   // DeleteEventFile removes a file of an event. Permission: timeline:entry:write.
   rpc DeleteEventFile(DeleteEventFileRequest) returns (DeleteEventFileResponse) {
     option (authz.v1.rule) = {
@@ -222,6 +237,16 @@ service TimelineService {
   rpc DownloadPublicFile(DownloadPublicFileRequest) returns (stream FileChunk) {
     option (authz.v1.rule) = {public: true};
   }
+  // GetPublicPlaylist is GetPlaylist through a public link with include_files.
+  rpc GetPublicPlaylist(GetPublicPlaylistRequest) returns (GetPublicPlaylistResponse) {
+    option (authz.v1.rule) = {public: true};
+  }
+  // DownloadPublicSegment is DownloadSegment through a public link with include_files.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc DownloadPublicSegment(DownloadPublicSegmentRequest) returns (stream FileChunk) {
+    option (authz.v1.rule) = {public: true};
+  }
 }
 
 message Timeline {
@@ -251,6 +276,8 @@ message EventFile {
   double longitude = 80;
   // The waveform of a recording: the loudness of its equal parts, one byte each (255 is the loudest).
   bytes peaks = 90;
+  // A video or a recording that can be fetched in segments (GetPlaylist).
+  bool streamable = 100;
 }
 
 message Event {
@@ -460,6 +487,20 @@ message FileChunk {
   bytes data = 40;
 }
 
+message GetPlaylistRequest {
+  string event_id = 10;
+  string file_id = 20;
+}
+message GetPlaylistResponse {
+  // How long each segment is. Segment 0 of DownloadSegment sets the player up, segment i plays segment_ms[i-1].
+  repeated int32 segment_ms = 10;
+}
+message DownloadSegmentRequest {
+  string event_id = 10;
+  string file_id = 20;
+  int32 index = 30;
+}
+
 message DeleteEventFileRequest {
   string event_id = 10;
   string file_id = 20;
@@ -589,6 +630,7 @@ message PublicFile {
   int64 size_bytes = 40;
   bool has_thumbnail = 50;
   bytes peaks = 60;
+  bool streamable = 70;
 }
 message PublicEvent {
   string id = 10;
@@ -614,6 +656,21 @@ message DownloadPublicFileRequest {
   string event_id = 20;
   string file_id = 30;
   string variant = 40;
+}
+
+message GetPublicPlaylistRequest {
+  string token = 10;
+  string event_id = 20;
+  string file_id = 30;
+}
+message GetPublicPlaylistResponse {
+  repeated int32 segment_ms = 10;
+}
+message DownloadPublicSegmentRequest {
+  string token = 10;
+  string event_id = 20;
+  string file_id = 30;
+  int32 index = 40;
 }
 
 message VideoUpload {
