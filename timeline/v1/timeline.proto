@@ -521,6 +521,8 @@ message Grant {
   // A family grant whose maker is no longer in that family gives nothing until they return.
   bool suspended = 80;
   google.protobuf.Timestamp created_at = 90;
+  // Only for a person picked among the members of a family (to show their picture); empty for an invitation by address.
+  string user_id = 100;
 }
 
 message PublicLink {
