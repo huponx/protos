@@ -115,6 +115,13 @@ service TimelineService {
       any_of: ["timeline:entry:read"]
     };
   }
+  // SetVideoPoster replaces the picture a video is shown with: the first message has the ids, every message the next part
+  // of a JPEG, PNG or WebP. Permission: timeline:entry:write.
+  rpc SetVideoPoster(stream SetVideoPosterRequest) returns (SetVideoPosterResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["timeline:entry:write"]
+    };
+  }
   // DownloadFile streams a file (or its thumbnail) of an event the caller may view. Permission: timeline:entry:read.
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -278,6 +285,9 @@ message EventFile {
   bytes peaks = 90;
   // A video or a recording that can be fetched in segments (GetPlaylist).
   bool streamable = 100;
+  // Changes when the picture of a video is chosen again; empty before that. It goes into the address of the thumbnail
+  // (version), so that no cache answers with the old one.
+  string thumb_version = 110;
 }
 
 message Event {
@@ -478,6 +488,17 @@ message DownloadFileRequest {
   string file_id = 20;
   // "thumb" for the thumbnail.
   string variant = 30;
+  // Not read: the thumb_version of the file, which makes a new address for a new thumbnail.
+  string version = 40;
+}
+
+message SetVideoPosterRequest {
+  string event_id = 10;
+  string file_id = 20;
+  bytes data = 30;
+}
+message SetVideoPosterResponse {
+  EventFile file = 10;
 }
 // The first chunk has filename, size and content_type; every chunk has data.
 message FileChunk {
@@ -633,6 +654,7 @@ message PublicFile {
   bool has_thumbnail = 50;
   bytes peaks = 60;
   bool streamable = 70;
+  string thumb_version = 80;
 }
 message PublicEvent {
   string id = 10;
@@ -658,6 +680,8 @@ message DownloadPublicFileRequest {
   string event_id = 20;
   string file_id = 30;
   string variant = 40;
+  // Not read, as in DownloadFileRequest.
+  string version = 50;
 }
 
 message GetPublicPlaylistRequest {
