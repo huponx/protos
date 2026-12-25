@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package knowledge.v1;
+
+import "authz/v1/options.proto";
+
+option go_package = "github.com/huponx/protogen/knowledge/v1;knowledgev1";
+// Every permission of the knowledge service, in one place. The service registers them with identity at start.
+option (authz.v1.permissions) = {
+  permissions: [
+    {
+      name: "knowledge:item:read"
+      description: "Read the notes, documents, web pages and books of the workspaces the user belongs to, with their tags and collections"
+    },
+    {
+      name: "knowledge:item:write"
+      description: "Add, change, tag, collect, delete and restore knowledge items"
+    },
+    {
+      name: "knowledge:ai:use"
+      description: "Ask the assistant and use the AI features over the own knowledge"
+    },
+    {
+      name: "knowledge:job:manage"
+      description: "Look at the background jobs of the knowledge service and ask for a reindex"
+    }
+  ]
+};

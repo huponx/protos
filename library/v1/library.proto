@@ -87,6 +87,14 @@ service LibraryService {
       any_of: ["library:book:read"]
     };
   }
+  // GetBookForKnowledge is for the knowledge service (the service token, role knowledge_client; no user is signed in): the facts
+  // of an active book of the user, owned by them, and a signed URL of its file (valid 10 minutes) so the service reads the text
+  // to index it. A book that is not the user's, or that is gone, is NOT_FOUND. Permission: library:knowledge:read.
+  rpc GetBookForKnowledge(GetBookForKnowledgeRequest) returns (GetBookForKnowledgeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["library:knowledge:read"]
+    };
+  }
   // ShareToWorkspace puts a book of the caller on the shelf of a family they belong to. Permission: library:book:write.
   rpc ShareToWorkspace(ShareToWorkspaceRequest) returns (ShareToWorkspaceResponse) {
     option (authz.v1.rule) = {
@@ -735,4 +743,14 @@ message RecalculateUsageRequest {
 message RecalculateUsageResponse {
   UserQuota quota = 1;
   int64 previous_used_bytes = 2;
+}
+
+message GetBookForKnowledgeRequest {
+  string user_id = 1;
+  string book_id = 2;
+}
+message GetBookForKnowledgeResponse {
+  Book book = 1;
+  string url = 2;
+  google.protobuf.Timestamp expires_at = 3;
 }

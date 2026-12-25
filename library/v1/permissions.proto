@@ -29,6 +29,10 @@ option (authz.v1.permissions) = {
       description: "See the storage a user takes in the library"
     },
     {
+      name: "library:knowledge:read"
+      description: "Read a book of a user for the knowledge service (service role knowledge_client): its facts and a signed URL of the file, to index its text"
+    },
+    {
       name: "library:quota:write"
       description: "Set the storage quota of a user and recompute what the user takes"
     }
