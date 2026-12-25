@@ -1,0 +1,1188 @@
+syntax = "proto3";
+
+package knowledge.v1;
+
+import "authz/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/huponx/protogen/knowledge/v1;knowledgev1";
+
+// KnowledgeService is the personal knowledge base: notes, documents, web pages and books (a reference to a book of the
+// library service) in one library, with tags and collections. Everything belongs to a workspace (the personal one or a
+// family); every request names a workspace_id and the service checks the membership with the workspace service: a
+// caller who is not a member gets NOT_FOUND, as if the workspace did not exist. A workspace member may read and write
+// every item of the workspace (there is no viewer role yet).
+//
+// Safety contract of the writes: the Create calls carry the id (a UUID made by the client) and are idempotent on it;
+// UpdateItem carries a required expected_version (ABORTED with reason VERSION_CONFLICT when stale). Errors carry a stable
+// `reason` (see reasons.json).
+service KnowledgeService {
+  // ListItems lists the items of a workspace, a page at a time, newest change first. Filters combine with AND. Permission: knowledge:item:read.
+  rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // GetItem returns one item, also one in the trash. Permission: knowledge:item:read.
+  rpc GetItem(GetItemRequest) returns (GetItemResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // CreateItem adds an item; a second call with the same id returns the stored item. Permission: knowledge:item:write.
+  rpc CreateItem(CreateItemRequest) returns (CreateItemResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // UpdateItem changes the title, the status or the tags of an item; a stale expected_version is ABORTED. Permission: knowledge:item:write.
+  rpc UpdateItem(UpdateItemRequest) returns (UpdateItemResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // DeleteItem moves an item to the trash (idempotent). Permission: knowledge:item:write.
+  rpc DeleteItem(DeleteItemRequest) returns (DeleteItemResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // RestoreItem takes an item out of the trash (idempotent). Permission: knowledge:item:write.
+  rpc RestoreItem(RestoreItemRequest) returns (RestoreItemResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // ListTags lists the tags of a workspace with the number of live items. Permission: knowledge:item:read.
+  rpc ListTags(ListTagsRequest) returns (ListTagsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // CreateTag adds a tag; idempotent on the id, and on the name (case insensitive: the existing tag is returned). Permission: knowledge:item:write.
+  rpc CreateTag(CreateTagRequest) returns (CreateTagResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // UpdateTag renames a tag or changes its color. Permission: knowledge:item:write.
+  rpc UpdateTag(UpdateTagRequest) returns (UpdateTagResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // DeleteTag deletes a tag and removes it from its items (idempotent). Permission: knowledge:item:write.
+  rpc DeleteTag(DeleteTagRequest) returns (DeleteTagResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // ListCollections lists the collections of a workspace as a flat list ordered by parent and position. Permission: knowledge:item:read.
+  rpc ListCollections(ListCollectionsRequest) returns (ListCollectionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // CreateCollection adds a collection (optionally under a parent); idempotent on the id. Permission: knowledge:item:write.
+  rpc CreateCollection(CreateCollectionRequest) returns (CreateCollectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // UpdateCollection renames, moves or reorders a collection; a move below itself is INVALID_ARGUMENT. Permission: knowledge:item:write.
+  rpc UpdateCollection(UpdateCollectionRequest) returns (UpdateCollectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // DeleteCollection deletes a collection; its children move up one level and its items stay (idempotent). Permission: knowledge:item:write.
+  rpc DeleteCollection(DeleteCollectionRequest) returns (DeleteCollectionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // SetItemCollections replaces the collections an item is in. Permission: knowledge:item:write.
+  rpc SetItemCollections(SetItemCollectionsRequest) returns (SetItemCollectionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // RegisterDevice records a browser or app of the caller for sync (a person has at most 20; the oldest unused is replaced).
+  // The caller is the only input of the access check, no workspace. Permission: knowledge:item:write.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // RemoveDevice forgets a device of the caller. Permission: knowledge:item:write.
+  rpc RemoveDevice(RemoveDeviceRequest) returns (RemoveDeviceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // GetSyncStatus tells the position of the change log of a workspace and the devices of the caller. Permission: knowledge:item:read.
+  rpc GetSyncStatus(GetSyncStatusRequest) returns (GetSyncStatusResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // Push applies the operations a device made offline, in order. Every operation has an id; one that was applied before
+  // answers with the stored result, so a retry is safe. Each result is OK, CONFLICT (stale base_version, with the
+  // server_version) or REJECTED (with a reason). Permission: knowledge:item:write.
+  rpc Push(PushRequest) returns (PushResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // Pull returns what changed in a workspace after a cursor (the latest state of each entity changed, or its removal).
+  // reset is true when the cursor is older than the log kept: read Snapshot instead. Permission: knowledge:item:read.
+  rpc Pull(PullRequest) returns (PullResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // Snapshot returns the whole workspace a page at a time (items with note bodies, then tags and collections) with the
+  // cursor to Pull from afterwards. Permission: knowledge:item:read.
+  rpc Snapshot(SnapshotRequest) returns (SnapshotResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // Ask puts a question to the assistant: it finds the passages of the workspace (or of the items named) that answer it, stores
+  // the question with those sources and returns the answer message as `pending` (with its sources); the text is written by
+  // StreamAnswer. When nothing in the knowledge base is near the question the answer is `no_sources` at once and no model is
+  // called. Idempotent on message_id. Permission: knowledge:ai:use.
+  rpc Ask(AskRequest) returns (AskResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // StreamAnswer writes the answer of a pending (or failed) message and streams it as server-sent events: `delta` events with
+  // the text, then one `done` event with the whole message. Reading a finished message answers with `done` at once. Permission: knowledge:ai:use.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc StreamAnswer(StreamAnswerRequest) returns (stream AnswerEvent) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // ListConversations lists the caller's own conversations of the workspace, the latest first. Permission: knowledge:ai:use.
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // GetConversation returns one of the caller's conversations with its messages and their sources. Permission: knowledge:ai:use.
+  rpc GetConversation(GetConversationRequest) returns (GetConversationResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // DeleteConversation removes one of the caller's conversations. Permission: knowledge:ai:use.
+  rpc DeleteConversation(DeleteConversationRequest) returns (DeleteConversationResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // Summarize writes a short summary of one item with the model. Permission: knowledge:ai:use.
+  rpc Summarize(SummarizeRequest) returns (SummarizeResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // SuggestTags proposes tags for an item (existing ones where they fit); nothing is changed until the caller applies them. Permission: knowledge:ai:use.
+  rpc SuggestTags(SuggestTagsRequest) returns (SuggestTagsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // SemanticSearch finds the passages nearest to a query by meaning and by words, best item first (one passage per item).
+  // The query is sent to the embedding provider. Permission: knowledge:ai:use.
+  rpc SemanticSearch(SemanticSearchRequest) returns (SemanticSearchResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // RelatedItems lists the items whose passages are nearest to the ones of an item (no model is called). Permission: knowledge:item:read.
+  rpc RelatedItems(RelatedItemsRequest) returns (RelatedItemsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // GetNote returns the body of a note with its item. Permission: knowledge:item:read.
+  rpc GetNote(GetNoteRequest) returns (GetNoteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // UpdateNote saves the title and the body of a note; a stale expected_version is ABORTED with reason version_conflict and the server_version. A change of the body keeps a revision. Permission: knowledge:item:write.
+  rpc UpdateNote(UpdateNoteRequest) returns (UpdateNoteResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // ListRevisions lists the revisions of a note, newest first, without their bodies. Permission: knowledge:item:read.
+  rpc ListRevisions(ListRevisionsRequest) returns (ListRevisionsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // GetRevision returns one revision of a note with its body. Permission: knowledge:item:read.
+  rpc GetRevision(GetRevisionRequest) returns (GetRevisionResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // CreateRelation links two live items of the workspace by a person (origin user). The same link again changes nothing; it
+  // replaces an AI suggestion for the pair. Permission: knowledge:item:write.
+  rpc CreateRelation(CreateRelationRequest) returns (CreateRelationResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // DeleteRelation removes a link made by a person or suggested by the AI (idempotent). A link that comes from the text of a
+  // note (origin content) is changed in the note: FAILED_PRECONDITION. Permission: knowledge:item:write.
+  rpc DeleteRelation(DeleteRelationRequest) returns (DeleteRelationResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // ListRelations lists the links of an item in both directions, with the item at the other end (live items only).
+  // Permission: knowledge:item:read.
+  rpc ListRelations(ListRelationsRequest) returns (ListRelationsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // GetGraph returns the neighbourhood of an item, up to depth 2 and at most 150 items: the items and the links between them.
+  // Filters apply to the items other than the centre. Permission: knowledge:item:read.
+  rpc GetGraph(GetGraphRequest) returns (GetGraphResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // GetWorkspaceGraph returns the whole graph of a workspace: its live items, the best linked first, and the links between
+  // them, at most 1500 items and 6000 links. Permission: knowledge:item:read.
+  rpc GetWorkspaceGraph(GetWorkspaceGraphRequest) returns (GetWorkspaceGraphResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // SuggestRelations replaces the AI suggestions of an item (origin ai, kind related_to) by the items whose passages are
+  // nearest, leaving every link of a person alone. Permission: knowledge:ai:use.
+  rpc SuggestRelations(SuggestRelationsRequest) returns (SuggestRelationsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:ai:use"]
+    };
+  }
+  // ExportWorkspace streams a zip of everything live in the workspace: manifest.json (items, tags, collections, the links a person
+  // made), the notes as the editor's JSON and as Markdown, the original files of documents and the saved web pages. Books are
+  // references: their files stay in the library. The first chunk has the file name. Permission: knowledge:item:read.
+  rpc ExportWorkspace(ExportWorkspaceRequest) returns (stream ExportWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // ImportWorkspace reads a zip made by ExportWorkspace and adds its content to the workspace under new ids (an import twice
+  // adds twice). Tags and collections of the same name are reused. Web pages are fetched again; books are added when they are in
+  // the caller's library. Permission: knowledge:item:write.
+  rpc ImportWorkspace(stream ImportWorkspaceRequest) returns (ImportWorkspaceResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // ListBacklinks lists the live items that link to an item. Permission: knowledge:item:read.
+  rpc ListBacklinks(ListBacklinksRequest) returns (ListBacklinksResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // SearchItems searches the titles and the text of the items of a workspace, best match first, with the matching passage. Permission: knowledge:item:read.
+  rpc SearchItems(SearchItemsRequest) returns (SearchItemsResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // UploadDocument receives the file of a document item (the first message names the workspace, the item id, the file name and
+  // the title; every message may carry a part of the file in `data`). The service checks the size, the signature of the file
+  // (never the content type the client claims) and keeps the SHA-256, stores the file and queues the text extraction. It is
+  // idempotent on the id: the same id with the same bytes returns the stored document. Permission: knowledge:item:write.
+  // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+  rpc UploadDocument(stream UploadDocumentRequest) returns (UploadDocumentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // GetDocument returns the file facts of a document item and how far its text extraction is. Permission: knowledge:item:read.
+  rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // DownloadDocument streams the file (the first chunk has filename, size and content_type). Permission: knowledge:item:read.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc DownloadDocument(DownloadDocumentRequest) returns (stream FileChunk) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // AddWebPage saves a web address as an item of type web and queues the fetch (the worker downloads the page, keeps a safe
+  // copy of its main content and its text). Only http(s) addresses of the public internet work. Idempotent on the id: the
+  // same id with the same address returns the stored page. Permission: knowledge:item:write.
+  rpc AddWebPage(AddWebPageRequest) returns (AddWebPageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // GetWebPage returns a web item with the safe copy of the page and how far the fetch is. Permission: knowledge:item:read.
+  rpc GetWebPage(GetWebPageRequest) returns (GetWebPageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // RefreshWebPage queues a new fetch of the address; the old copy stays until the new one arrives. Permission: knowledge:item:write.
+  rpc RefreshWebPage(RefreshWebPageRequest) returns (RefreshWebPageResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // AddBook puts a book of the caller's library (library service) in the knowledge base as an item of type book and queues the
+  // reading of its text. Only books the caller owns can be added; a book is in a workspace once. The file stays in the library;
+  // reading, highlights and progress stay in the reader. Idempotent on the id. Permission: knowledge:item:write.
+  rpc AddBook(AddBookRequest) returns (AddBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+  // GetBook returns a book item with the state of the reading of its text. Permission: knowledge:item:read.
+  rpc GetBook(GetBookRequest) returns (GetBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:read"]
+    };
+  }
+  // RefreshBook queues a new reading of the text of the book. Permission: knowledge:item:write.
+  rpc RefreshBook(RefreshBookRequest) returns (RefreshBookResponse) {
+    option (authz.v1.rule) = {
+      any_of: ["knowledge:item:write"]
+    };
+  }
+}
+
+enum ItemType {
+  ITEM_TYPE_UNSPECIFIED = 0;
+  ITEM_TYPE_NOTE = 1;
+  ITEM_TYPE_DOCUMENT = 2;
+  ITEM_TYPE_WEB = 3;
+  ITEM_TYPE_BOOK = 4;
+}
+
+enum ItemStatus {
+  ITEM_STATUS_UNSPECIFIED = 0;
+  ITEM_STATUS_ACTIVE = 1;
+  ITEM_STATUS_ARCHIVED = 2;
+}
+
+message Item {
+  string id = 1;
+  string workspace_id = 2;
+  ItemType type = 3;
+  string title = 4;
+  ItemStatus status = 5;
+  // Counts up with every change of the item (the expected_version of UpdateItem).
+  int64 version = 6;
+  repeated string tag_ids = 7;
+  repeated string collection_ids = 8;
+  // The book of the library service, for a book.
+  string library_book_id = 9;
+  string created_by = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  // Set while the item is in the trash.
+  google.protobuf.Timestamp deleted_at = 13;
+}
+
+message ListItemsRequest {
+  string workspace_id = 1;
+  // Empty: every type.
+  ItemType type = 2;
+  string tag_id = 3;
+  string collection_id = 4;
+  // Empty: active items. ARCHIVED lists the archive.
+  ItemStatus status = 5;
+  // Lists the trash instead of the live items.
+  bool trash = 6;
+  // Text of the title (case and accents ignored).
+  string query = 7;
+  int32 page_size = 8;
+  string page_token = 9;
+}
+message ListItemsResponse {
+  repeated Item items = 1;
+  string next_page_token = 2;
+}
+
+message GetItemRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message GetItemResponse {
+  Item item = 1;
+}
+
+message CreateItemRequest {
+  string workspace_id = 1;
+  // A UUID made by the client.
+  string id = 2;
+  ItemType type = 3;
+  string title = 4;
+  repeated string tag_ids = 5;
+  repeated string collection_ids = 6;
+  // Required for a book.
+  string library_book_id = 7;
+}
+message CreateItemResponse {
+  Item item = 1;
+}
+
+message UpdateItemRequest {
+  string workspace_id = 1;
+  string id = 2;
+  int64 expected_version = 3;
+  // The fields below change when update_mask names them (title, status, tag_ids).
+  string title = 4;
+  ItemStatus status = 5;
+  repeated string tag_ids = 6;
+  repeated string update_mask = 7;
+}
+message UpdateItemResponse {
+  Item item = 1;
+}
+
+message DeleteItemRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message DeleteItemResponse {}
+
+message RestoreItemRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message RestoreItemResponse {
+  Item item = 1;
+}
+
+message Tag {
+  string id = 1;
+  string workspace_id = 2;
+  string name = 3;
+  string color = 4;
+  // Live items with the tag.
+  int64 item_count = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message ListTagsRequest {
+  string workspace_id = 1;
+}
+message ListTagsResponse {
+  repeated Tag tags = 1;
+}
+
+message CreateTagRequest {
+  string workspace_id = 1;
+  string id = 2;
+  string name = 3;
+  string color = 4;
+}
+message CreateTagResponse {
+  Tag tag = 1;
+}
+
+message UpdateTagRequest {
+  string workspace_id = 1;
+  string id = 2;
+  string name = 3;
+  string color = 4;
+}
+message UpdateTagResponse {
+  Tag tag = 1;
+}
+
+message DeleteTagRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message DeleteTagResponse {}
+
+message Collection {
+  string id = 1;
+  string workspace_id = 2;
+  // Empty for a root collection.
+  string parent_id = 3;
+  string name = 4;
+  int32 position = 5;
+  // Live items in the collection (not in its children).
+  int64 item_count = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListCollectionsRequest {
+  string workspace_id = 1;
+}
+message ListCollectionsResponse {
+  repeated Collection collections = 1;
+}
+
+message CreateCollectionRequest {
+  string workspace_id = 1;
+  string id = 2;
+  string parent_id = 3;
+  string name = 4;
+}
+message CreateCollectionResponse {
+  Collection collection = 1;
+}
+
+message UpdateCollectionRequest {
+  string workspace_id = 1;
+  string id = 2;
+  string name = 3;
+  string parent_id = 4;
+  int32 position = 5;
+  // The fields that change: name, parent_id, position.
+  repeated string update_mask = 6;
+}
+message UpdateCollectionResponse {
+  Collection collection = 1;
+}
+
+message DeleteCollectionRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message DeleteCollectionResponse {}
+
+message SetItemCollectionsRequest {
+  string workspace_id = 1;
+  string id = 2;
+  repeated string collection_ids = 3;
+}
+message SetItemCollectionsResponse {
+  Item item = 1;
+}
+
+message Note {
+  Item item = 1;
+  // The body: the JSON document of the editor (Tiptap), the canonical form.
+  string content_json = 2;
+  int32 word_count = 3;
+  int32 format_version = 4;
+}
+
+message GetNoteRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message GetNoteResponse {
+  Note note = 1;
+}
+
+message UpdateNoteRequest {
+  string workspace_id = 1;
+  string id = 2;
+  int64 expected_version = 3;
+  string title = 4;
+  string content_json = 5;
+  // What changes: title, content_json.
+  repeated string update_mask = 6;
+}
+message UpdateNoteResponse {
+  Note note = 1;
+}
+
+message Revision {
+  string id = 1;
+  string item_id = 2;
+  int64 version = 3;
+  string title = 4;
+  int32 word_count = 5;
+  string created_by = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // Only in GetRevision.
+  string content_json = 8;
+}
+
+message ListRevisionsRequest {
+  string workspace_id = 1;
+  string id = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+message ListRevisionsResponse {
+  repeated Revision revisions = 1;
+  string next_page_token = 2;
+}
+
+message GetRevisionRequest {
+  string workspace_id = 1;
+  string id = 2;
+  int64 version = 3;
+}
+message GetRevisionResponse {
+  Revision revision = 1;
+}
+
+message ListBacklinksRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message ListBacklinksResponse {
+  repeated Item items = 1;
+}
+
+message SearchItemsRequest {
+  string workspace_id = 1;
+  string query = 2;
+  ItemType type = 3;
+  string tag_id = 4;
+  string collection_id = 5;
+  // Only items changed in this window.
+  google.protobuf.Timestamp updated_from = 6;
+  google.protobuf.Timestamp updated_to = 7;
+  int32 page_size = 8;
+  string page_token = 9;
+}
+
+// A stretch of the snippet, in characters (not bytes).
+message Highlight {
+  int32 start = 1;
+  int32 end = 2;
+}
+
+message SearchResult {
+  Item item = 1;
+  // A passage of the text (or the title) around the first match; plain text, show the highlights over it.
+  string snippet = 2;
+  repeated Highlight highlights = 3;
+  double rank = 4;
+}
+message SearchItemsResponse {
+  repeated SearchResult results = 1;
+  string next_page_token = 2;
+}
+
+// The first message has workspace_id, id, filename and title; the next ones only data (the bytes of the file in order).
+message UploadDocumentRequest {
+  string workspace_id = 1;
+  // The id of the new item, made by the client (UUID).
+  string id = 2;
+  string filename = 3;
+  // The title of the item; empty: the file name without its extension.
+  string title = 4;
+  bytes data = 5;
+}
+message UploadDocumentResponse {
+  Item item = 1;
+  Document document = 2;
+}
+
+enum ExtractionStatus {
+  EXTRACTION_STATUS_UNSPECIFIED = 0;
+  // Waiting for the worker.
+  EXTRACTION_STATUS_PENDING = 1;
+  EXTRACTION_STATUS_DONE = 2;
+  // The file could not be read (damaged, encrypted); see extraction_error.
+  EXTRACTION_STATUS_FAILED = 3;
+  // No text can be taken from this kind of file.
+  EXTRACTION_STATUS_UNSUPPORTED = 4;
+}
+
+message Document {
+  string item_id = 1;
+  string filename = 2;
+  // Decided by the signature of the bytes, not by what the client said.
+  string content_type = 3;
+  int64 size_bytes = 4;
+  // Hex SHA-256 of the stored bytes.
+  string sha256 = 5;
+  ExtractionStatus extraction_status = 6;
+  string extraction_error = 7;
+  int32 page_count = 8;
+}
+
+message GetDocumentRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message GetDocumentResponse {
+  Item item = 1;
+  Document document = 2;
+}
+
+message DownloadDocumentRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+// The first chunk has filename, size and content_type; every chunk has data.
+message FileChunk {
+  string filename = 1;
+  int64 size = 2;
+  string content_type = 3;
+  bytes data = 4;
+}
+
+message AddWebPageRequest {
+  string workspace_id = 1;
+  // The id of the new item, made by the client (UUID).
+  string id = 2;
+  string url = 3;
+  // Empty: the page's own title once fetched (the address until then).
+  string title = 4;
+}
+message AddWebPageResponse {
+  Item item = 1;
+  WebPage page = 2;
+}
+
+message WebPage {
+  string item_id = 1;
+  // The address the person saved.
+  string url = 2;
+  // Where the fetch ended up after redirects.
+  string final_url = 3;
+  string site_name = 4;
+  string byline = 5;
+  // PENDING: waiting for the worker; DONE; FAILED (see fetch_error); UNSUPPORTED: the address is not a web page.
+  ExtractionStatus status = 6;
+  string fetch_error = 7;
+  // The main content of the page rebuilt from an allowlist of tags (no script, style, image or form), safe to show as HTML.
+  // Empty until the first fetch is done; not part of the item lists.
+  string content_html = 8;
+  google.protobuf.Timestamp fetched_at = 9;
+}
+
+message GetWebPageRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message GetWebPageResponse {
+  Item item = 1;
+  WebPage page = 2;
+}
+
+message RefreshWebPageRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message RefreshWebPageResponse {
+  WebPage page = 1;
+}
+
+message AddBookRequest {
+  string workspace_id = 1;
+  // The id of the new item, made by the client (UUID).
+  string id = 2;
+  // The book in the library service.
+  string library_book_id = 3;
+}
+message AddBookResponse {
+  Item item = 1;
+  BookInfo book = 2;
+}
+
+message BookInfo {
+  string item_id = 1;
+  string library_book_id = 2;
+  // epub or pdf.
+  string format = 3;
+  string author = 4;
+  // PENDING: the text is not read yet; DONE: it can be searched; FAILED (see extraction_error); UNSUPPORTED: no text can be read
+  // from this format.
+  ExtractionStatus extraction_status = 5;
+  string extraction_error = 6;
+  // Pages of a PDF, chapters of an EPUB.
+  int32 page_count = 7;
+}
+
+message GetBookRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message GetBookResponse {
+  Item item = 1;
+  BookInfo book = 2;
+}
+
+message RefreshBookRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message RefreshBookResponse {
+  BookInfo book = 1;
+}
+
+message Device {
+  string id = 1;
+  string name = 2;
+  string platform = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp last_seen_at = 5;
+}
+message RegisterDeviceRequest {
+  // A UUID made by the device; registering the same id again only renames it.
+  string id = 1;
+  string name = 2;
+  string platform = 3;
+}
+message RegisterDeviceResponse {
+  Device device = 1;
+}
+message RemoveDeviceRequest {
+  string device_id = 1;
+}
+message RemoveDeviceResponse {}
+
+message GetSyncStatusRequest {
+  string workspace_id = 1;
+}
+message GetSyncStatusResponse {
+  // The id of the newest line of the change log.
+  int64 cursor = 1;
+  // The oldest cursor Pull still answers from.
+  int64 trimmed_up_to = 2;
+  repeated Device devices = 3;
+}
+
+enum SyncOpKind {
+  SYNC_OP_KIND_UNSPECIFIED = 0;
+  SYNC_OP_KIND_NOTE_CREATE = 1;
+  SYNC_OP_KIND_NOTE_UPDATE = 2;
+  SYNC_OP_KIND_ITEM_UPDATE = 3;
+  SYNC_OP_KIND_ITEM_DELETE = 4;
+  SYNC_OP_KIND_ITEM_RESTORE = 5;
+}
+enum SyncStatus {
+  SYNC_STATUS_UNSPECIFIED = 0;
+  SYNC_STATUS_OK = 1;
+  SYNC_STATUS_CONFLICT = 2;
+  SYNC_STATUS_REJECTED = 3;
+}
+
+message SyncOp {
+  // A UUID made by the device for this operation.
+  string op_id = 1;
+  SyncOpKind kind = 2;
+  string item_id = 3;
+  // The version the device saw (not for note.create).
+  int64 base_version = 4;
+  string title = 5;
+  // The JSON of the editor, for note.create and note.update.
+  string content_json = 6;
+  // For item.update: what changes (title, status, tag_ids).
+  repeated string update_mask = 7;
+  ItemStatus status = 8;
+  repeated string tag_ids = 9;
+}
+message SyncResult {
+  string op_id = 1;
+  SyncStatus status = 2;
+  // The version of the item after an OK, or the current one for a CONFLICT.
+  int64 server_version = 3;
+  // The stable reason of a REJECTED.
+  string reason = 4;
+}
+message PushRequest {
+  string workspace_id = 1;
+  string device_id = 2;
+  repeated SyncOp ops = 3;
+}
+message PushResponse {
+  repeated SyncResult results = 1;
+}
+
+// One entity changed: its latest state, or `deleted` when it is gone.
+message SyncChange {
+  int64 id = 1;
+  // item, tag or collection.
+  string entity = 2;
+  string entity_id = 3;
+  bool deleted = 4;
+  Item item = 5;
+  // The body when the item is a note.
+  string content_json = 6;
+  int32 word_count = 7;
+  Tag tag = 8;
+  Collection collection = 9;
+}
+message PullRequest {
+  string workspace_id = 1;
+  string device_id = 2;
+  int64 cursor = 3;
+  int32 limit = 4;
+}
+message PullResponse {
+  repeated SyncChange changes = 1;
+  int64 next_cursor = 2;
+  bool has_more = 3;
+  bool reset = 4;
+}
+
+message SnapshotRequest {
+  string workspace_id = 1;
+  string device_id = 2;
+  string page_token = 3;
+}
+message SnapshotResponse {
+  repeated SyncChange changes = 1;
+  string next_page_token = 2;
+  // Set on the last page: Pull from here.
+  int64 cursor = 3;
+}
+
+// A passage an answer cites as [n]. The locator is a JSON text: {"kind":"note","block":3}, {"kind":"pdf","page":12},
+// {"kind":"epub","chapter":4} or {"kind":"web"}.
+message AiSource {
+  int32 n = 1;
+  string item_id = 2;
+  string title = 3;
+  ItemType item_type = 4;
+  string snippet = 5;
+  string locator = 6;
+  float score = 7;
+}
+
+message AiMessage {
+  string id = 1;
+  string conversation_id = 2;
+  // user or assistant.
+  string role = 3;
+  string content = 4;
+  // For an assistant message: pending, streaming, done, failed or no_sources.
+  string status = 5;
+  string model = 6;
+  google.protobuf.Timestamp created_at = 7;
+  repeated AiSource sources = 8;
+}
+
+message Conversation {
+  string id = 1;
+  string title = 2;
+  // all or selected.
+  string scope = 3;
+  repeated string item_ids = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message AskRequest {
+  string workspace_id = 1;
+  // A UUID made by the client; the conversation is created on its first question.
+  string conversation_id = 2;
+  // A UUID made by the client for the question: asking again with it changes nothing.
+  string message_id = 3;
+  string question = 4;
+  // all (default) or selected: only the items named in item_ids (at most 50).
+  string scope = 5;
+  repeated string item_ids = 6;
+}
+message AskResponse {
+  Conversation conversation = 1;
+  AiMessage question = 2;
+  AiMessage answer = 3;
+}
+
+message StreamAnswerRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  string message_id = 3;
+}
+message AnswerEvent {
+  oneof event {
+    string delta = 1;
+    AiMessage done = 2;
+  }
+}
+
+message ListConversationsRequest {
+  string workspace_id = 1;
+}
+message ListConversationsResponse {
+  repeated Conversation conversations = 1;
+}
+message GetConversationRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+}
+message GetConversationResponse {
+  Conversation conversation = 1;
+  repeated AiMessage messages = 2;
+}
+message DeleteConversationRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+}
+message DeleteConversationResponse {}
+
+message SummarizeRequest {
+  string workspace_id = 1;
+  string item_id = 2;
+}
+message SummarizeResponse {
+  string summary = 1;
+  string model = 2;
+  // True when the item was longer than what is sent to the model.
+  bool truncated = 3;
+}
+
+message TagSuggestion {
+  string name = 1;
+  // The id of the tag of the workspace with this name, empty for a new one.
+  string tag_id = 2;
+}
+message SuggestTagsRequest {
+  string workspace_id = 1;
+  string item_id = 2;
+}
+message SuggestTagsResponse {
+  repeated TagSuggestion suggestions = 1;
+}
+
+message SemanticSearchRequest {
+  string workspace_id = 1;
+  string query = 2;
+  ItemType type = 3;
+  int32 limit = 4;
+}
+message SemanticHit {
+  Item item = 1;
+  string snippet = 2;
+  string locator = 3;
+  float score = 4;
+}
+message SemanticSearchResponse {
+  repeated SemanticHit hits = 1;
+}
+
+message RelatedItemsRequest {
+  string workspace_id = 1;
+  string id = 2;
+  int32 limit = 3;
+}
+message RelatedItem {
+  Item item = 1;
+  float score = 2;
+}
+message RelatedItemsResponse {
+  repeated RelatedItem items = 1;
+}
+
+// ---- the graph (Phase 5) --------------------------------------------------------------------------------------
+
+// A link between two items. kind: references, related_to, derived_from, summarizes, part_of or cites. origin: content (from the
+// text of a note), user (made by a person) or ai (a suggestion).
+message Relation {
+  string id = 1;
+  string from_item_id = 2;
+  string to_item_id = 3;
+  string kind = 4;
+  string origin = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+message CreateRelationRequest {
+  string workspace_id = 1;
+  string from_item_id = 2;
+  string to_item_id = 3;
+  // Default related_to.
+  string kind = 4;
+}
+message CreateRelationResponse {
+  Relation relation = 1;
+}
+message DeleteRelationRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message DeleteRelationResponse {}
+// A link seen from one item: `direction` is out (the item links to the other) or in.
+message ItemRelation {
+  Relation relation = 1;
+  Item item = 2;
+  string direction = 3;
+}
+message ListRelationsRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message ListRelationsResponse {
+  repeated ItemRelation relations = 1;
+}
+message GetGraphRequest {
+  string workspace_id = 1;
+  string id = 2;
+  // 1 (default) or 2.
+  int32 depth = 3;
+  ItemType type = 4;
+  string tag_id = 5;
+  string collection_id = 6;
+}
+message GetGraphResponse {
+  string center_id = 1;
+  repeated Item nodes = 2;
+  repeated Relation edges = 3;
+  // True when the neighbourhood was larger than the limit and was cut.
+  bool truncated = 4;
+}
+message GetWorkspaceGraphRequest {
+  string workspace_id = 1;
+  ItemType type = 2;
+  string tag_id = 3;
+  string collection_id = 4;
+  // Leave out the items that have no link.
+  bool linked_only = 5;
+}
+message GetWorkspaceGraphResponse {
+  repeated Item nodes = 1;
+  repeated Relation edges = 2;
+  // True when the workspace has more items than the limit; the best linked are kept.
+  bool truncated = 3;
+  // The number of links of each node inside the picture (same order as nodes).
+  repeated int32 degrees = 4;
+}
+message SuggestRelationsRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+message SuggestRelationsResponse {
+  repeated ItemRelation relations = 1;
+}
+
+// ---- export and import (Phase 6) -------------------------------------------------------------------------------
+
+message ExportWorkspaceRequest {
+  string workspace_id = 1;
+}
+// A chunk of the zip, shaped like FileChunk (the gateway's download reads filename, content_type, size and data by name).
+message ExportWorkspaceResponse {
+  string filename = 1;
+  int64 size = 2;
+  string content_type = 3;
+  bytes data = 4;
+}
+message ImportWorkspaceRequest {
+  string workspace_id = 1;
+  // Only the first message needs it.
+  string filename = 2;
+  bytes data = 3;
+}
+message ImportWorkspaceResponse {
+  int32 notes = 1;
+  int32 documents = 2;
+  int32 web_pages = 3;
+  int32 books = 4;
+  int32 tags = 5;
+  int32 collections = 6;
+  int32 relations = 7;
+  // Items that could not be imported, each with the reason (a book that is not in the library, a file that is not a PDF).
+  repeated string skipped = 8;
+}
